@@ -1,4 +1,4 @@
-name: Android CI — Супер-Пупер Змейка
+name: Android CI
 
 on:
   push:
@@ -9,6 +9,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -25,40 +29,88 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Ensure gradlew is executable
-        run: chmod +x gradlew
-
-      - name: Prepare debug keystore
+      - name: Prepare Android SDK & licenses
+        shell: bash
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_DIR/cmdline-tools/bin/sdkmanager" \
+            "$SDK_DIR/tools/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
             fi
+          done
+
+          if [ -n "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER"
+            set +o pipefail
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --update > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platform-tools" || true
+            "$SDKMANAGER" "platforms;android-37" || "$SDKMANAGER" "platforms;android-37.0" || true
+            "$SDKMANAGER" "build-tools;37.0.0" || "$SDKMANAGER" "build-tools;36.0.0" || true
+          else
+            echo "::warning::sdkmanager not found in $SDK_DIR; relying on preinstalled SDK / Gradle auto-download."
           fi
 
-      - name: Run unit & Robolectric tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Choose Gradle command
+        id: gradle_cmd
+        shell: bash
+        run: |
+          if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
+            sed -i 's/\r$//' ./gradlew || true
+            chmod +x ./gradlew
+            echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Gradle wrapper missing; falling back to system gradle."
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare debug keystore
+        shell: bash
+        run: |
+          rm -f debug.keystore
+          if [ -s debug.keystore.base64 ]; then
+            if ! base64 -di debug.keystore.base64 > debug.keystore 2>/dev/null; then
+              rm -f debug.keystore
+            fi
+          fi
+          if [ -f debug.keystore ]; then
+            if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+              echo "::warning::Decoded debug.keystore invalid; generating a fresh one."
+              rm -f debug.keystore
+            fi
+          fi
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ${{ steps.gradle_cmd.outputs.cmd }} :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Upload test report
+      - name: Run unit & Robolectric tests
+        run: ${{ steps.gradle_cmd.outputs.cmd }} :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -89,31 +141,59 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK & licenses
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          for candidate in \
+            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_DIR/cmdline-tools/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then
+              set +o pipefail
+              yes | "$candidate" --licenses > /dev/null 2>&1 || true
+              "$candidate" "platform-tools" || true
+              "$candidate" "platforms;android-37" || "$candidate" "platforms;android-37.0" || true
+              "$candidate" "build-tools;37.0.0" || "$candidate" "build-tools;36.0.0" || true
+              break
+            fi
+          done
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
-      - name: Ensure gradlew is executable
-        run: chmod +x gradlew
+      - name: Choose Gradle command
+        id: gradle_cmd
+        shell: bash
+        run: |
+          if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
+            sed -i 's/\r$//' ./gradlew || true
+            chmod +x ./gradlew
+            echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
+          else
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Decode release keystore
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        shell: bash
         run: |
           if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "RELEASE_KEYSTORE_BASE64 secret is not configured."
+            echo "::error::RELEASE_KEYSTORE_BASE64 secret is not configured."
             exit 1
           fi
-          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -di > my-upload-key.jks
 
       - name: Build Release AAB
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:bundleRelease --stacktrace
+        run: ${{ steps.gradle_cmd.outputs.cmd }} :app:bundleRelease --no-daemon --stacktrace
 
       - name: Upload Release AAB
         uses: actions/upload-artifact@v4
