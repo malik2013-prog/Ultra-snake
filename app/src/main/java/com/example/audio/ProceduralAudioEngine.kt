@@ -51,12 +51,26 @@ class ProceduralAudioEngine {
     private val bufHit: ShortArray by lazy { synthImpactHit() }
     private val bufUiTap: ShortArray by lazy { synthUiTap() }
     private val bufBoomerang: ShortArray by lazy { synthBoomerangFlip() }
+    private val bufMagnet: ShortArray by lazy { synthMagnetHum() }
+    private val bufFreeze: ShortArray by lazy { synthFreezeGlass() }
+    private val bufShieldPickup: ShortArray by lazy { synthShieldBell() }
+    private val bufShieldBreak: ShortArray by lazy { synthShieldShatter() }
+    private val bufNearMiss: ShortArray by lazy { synthNearMissZip() }
+    private val bufFrenzy: ShortArray by lazy { synthFrenzyFanfare() }
+    private val bufOrbSmash: ShortArray by lazy { synthOrbSmash() }
 
     fun playTurn() = playPcm(bufTurn, volume = 0.28f)
     fun playEatGold() = playPcm(bufGold, volume = 0.55f)
     fun playEatCrusher() = playPcm(bufCrusher, volume = 0.6f)
     fun playEatPhase() = playPcm(bufPhase, volume = 0.52f)
     fun playEatRot() = playPcm(bufRot, volume = 0.55f)
+    fun playEatMagnet() = playPcm(bufMagnet, volume = 0.52f)
+    fun playEatFreeze() = playPcm(bufFreeze, volume = 0.56f)
+    fun playEatShield() = playPcm(bufShieldPickup, volume = 0.56f)
+    fun playShieldBreak() = playPcm(bufShieldBreak, volume = 0.72f)
+    fun playNearMiss() = playPcm(bufNearMiss, volume = 0.42f)
+    fun playEatFrenzy() = playPcm(bufFrenzy, volume = 0.6f)
+    fun playOrbSmash() = playPcm(bufOrbSmash, volume = 0.68f)
     fun playWallBreak() = playPcm(bufWallBreak, volume = 0.62f)
     fun playPortal() = playPcm(bufPortal, volume = 0.5f)
     fun playDash() = playPcm(bufDash, volume = 0.45f)
@@ -388,6 +402,116 @@ class ProceduralAudioEngine {
             phase += 2.0 * PI * freq / sampleRate
             val env = sin(PI * p)
             out[i] = (sin(phase) * env * 19000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthMagnetHum(): ShortArray {
+        val n = (sampleRate * 0.30).toInt()
+        val out = ShortArray(n)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            val p = t / 0.30
+            val env = sin(PI * p) * exp(-t * 2.5)
+            val s = sin(2.0 * PI * 220.0 * t) * 0.45 +
+                sin(2.0 * PI * 330.0 * t) * 0.35 * (0.5 + 0.5 * sin(2.0 * PI * 24.0 * t)) +
+                sin(2.0 * PI * 660.0 * t) * 0.2
+            out[i] = (s * env * 21000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthFreezeGlass(): ShortArray {
+        val n = (sampleRate * 0.42).toInt()
+        val out = ShortArray(n)
+        val notes = doubleArrayOf(1046.5, 1318.5, 1568.0)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            var s = 0.0
+            for (k in notes.indices) {
+                val start = k * 0.04
+                if (t >= start) {
+                    val lt = t - start
+                    s += sin(2.0 * PI * notes[k] * lt) * exp(-lt * 11.0) * 0.34
+                }
+            }
+            out[i] = (s * 22000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthShieldBell(): ShortArray {
+        val n = (sampleRate * 0.38).toInt()
+        val out = ShortArray(n)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            val env = (t / 0.01).coerceAtMost(1.0) * exp(-t * 6.2)
+            val s = sin(2.0 * PI * 440.0 * t) * 0.5 +
+                sin(2.0 * PI * 880.0 * t) * 0.28 +
+                sin(2.0 * PI * 1318.5 * t) * 0.22
+            out[i] = (s * env * 21000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthShieldShatter(): ShortArray {
+        val n = (sampleRate * 0.36).toInt()
+        val out = ShortArray(n)
+        val rng = Random(91)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            val env = exp(-t * 9.5)
+            val bell = sin(2.0 * PI * (620.0 - 380.0 * (t / 0.36)) * t) * 0.5
+            val hiss = (rng.nextDouble() * 2.0 - 1.0) * 0.45 * exp(-t * 16.0)
+            out[i] = ((bell + hiss) * env * 26000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthNearMissZip(): ShortArray {
+        val n = (sampleRate * 0.11).toInt()
+        val out = ShortArray(n)
+        var phase = 0.0
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            val p = t / 0.11
+            phase += 2.0 * PI * (720.0 + 680.0 * p) / sampleRate
+            val env = sin(PI * p) * 0.8
+            out[i] = (sin(phase) * env * 18000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthFrenzyFanfare(): ShortArray {
+        val n = (sampleRate * 0.48).toInt()
+        val out = ShortArray(n)
+        val freqs = doubleArrayOf(523.25, 659.25, 783.99, 1046.5, 1318.5)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            var s = 0.0
+            for (k in freqs.indices) {
+                val st = k * 0.045
+                if (t >= st) {
+                    val lt = t - st
+                    s += sin(2.0 * PI * freqs[k] * lt) * exp(-lt * 8.5) * 0.25
+                }
+            }
+            out[i] = (s * 24000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthOrbSmash(): ShortArray {
+        val n = (sampleRate * 0.34).toInt()
+        val out = ShortArray(n)
+        val rng = Random(57)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            val env = exp(-t * 11.0)
+            val impact = sin(2.0 * PI * (190.0 * exp(-t * 6.0)) * t) * 0.65
+            val sparkle = sin(2.0 * PI * 987.77 * t) * exp(-t * 14.0) * 0.28
+            val noise = (rng.nextDouble() * 2.0 - 1.0) * 0.35 * exp(-t * 24.0)
+            out[i] = ((impact + sparkle + noise) * env * 27000.0).toInt().coerceIn(-32767, 32767).toShort()
         }
         return out
     }

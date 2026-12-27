@@ -317,6 +317,38 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 audio.playEatRot()
                 vibrateComboAccent()
             }
+            GameEvent.EatMagnet -> {
+                audio.playEatMagnet()
+                vibrateComboAccent()
+            }
+            GameEvent.EatFreeze -> {
+                audio.playEatFreeze()
+                vibrateComboAccent()
+            }
+            GameEvent.EatShield -> {
+                audio.playEatShield()
+                vibrateComboAccent()
+            }
+            GameEvent.EatFrenzy -> {
+                audio.playEatFrenzy()
+                vibrateComboAccent()
+            }
+            GameEvent.ShieldSave -> {
+                audio.playShieldBreak()
+                vibrateImpactHeavy()
+            }
+            GameEvent.NearMiss -> {
+                audio.playNearMiss()
+                vibrateMicroTick()
+            }
+            GameEvent.OrbSmash -> {
+                audio.playOrbSmash()
+                vibrateImpactHeavy()
+            }
+            GameEvent.WaveAdvance -> {
+                audio.playFeverStart()
+                vibrateComboAccent()
+            }
             GameEvent.WallBreak -> {
                 audio.playWallBreak()
                 vibrateImpactHeavy()
@@ -342,6 +374,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 vibrateImpactHeavy()
                 val snap = engine.currentSnapshot
                 val prevBest = _uiState.value.progress.bestFor(snap.mode)
+                val medals = buildList {
+                    if (snap.bestCombo >= 6) add("Снайпер x${snap.bestCombo}")
+                    if (snap.wallsSmashed >= 3) add("Крушитель")
+                    if (snap.orbsSmashed >= 1) add("Охотник")
+                    if (snap.nearMisses >= 2) add("На грани")
+                    if (snap.shieldsUsed >= 1) add("Неуязвимый")
+                    if (snap.waveNumber >= 3) add("Штурмовик")
+                    if (snap.phasePickups >= 2) add("Фантом")
+                }
                 val rawSummary = RunSummary(
                     mode = snap.mode,
                     score = snap.score,
@@ -350,11 +391,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     maxLength = snap.maxLength,
                     applesEaten = snap.applesEaten,
                     wallsSmashed = snap.wallsSmashed,
+                    orbsSmashed = snap.orbsSmashed,
+                    nearMisses = snap.nearMisses,
+                    shieldsUsed = snap.shieldsUsed,
                     bestCombo = snap.bestCombo,
                     phasePickups = snap.phasePickups,
                     rotPickups = snap.rotPickups,
+                    waveReached = snap.waveNumber,
                     durationSec = snap.timeElapsedSec,
-                    reason = event.reason
+                    reason = event.reason,
+                    earnedMedals = medals
                 )
                 val (updatedProgress, newSkins, newTrails) = repository.recordRun(
                     current = _uiState.value.progress,

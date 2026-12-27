@@ -17,6 +17,9 @@ object DemoAi {
             addAll(snapshot.solidWalls)
             if (snapshot.crusherTimerSec <= 0f) addAll(snapshot.crackedWalls)
             if (snapshot.phaseTimerSec <= 0f) addAll(bodySet)
+            snapshot.lavaVents.filter { it.state == HazardState.ACTIVE || it.state == HazardState.WARN }.forEach { add(it.cell) }
+            snapshot.spikeTraps.filter { it.state == HazardState.ACTIVE || it.state == HazardState.WARN }.forEach { add(it.cell) }
+            snapshot.patrolOrbs.forEach { add(it.cell) }
         }
 
         val candidates = Direction.entries.filter { dir ->

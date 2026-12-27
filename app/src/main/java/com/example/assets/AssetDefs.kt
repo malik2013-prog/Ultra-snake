@@ -13,14 +13,14 @@ enum class AssetKey(val suggestedDrawableName: String) {
     FOOD_CRUSHER("food_crusher"),
     FOOD_PHASE("food_phase"),
     FOOD_ROT("food_rot"),
+    FOOD_MAGNET("food_magnet"),
+    FOOD_FREEZE("food_freeze"),
+    FOOD_SHIELD("food_shield"),
+    FOOD_FRENZY("food_frenzy"),
     PORTAL_RING_A("portal_ring_a"),
     PORTAL_RING_B("portal_ring_b")
 }
 
-/**
- * Source descriptor allowing seamless drop-in replacement of procedural art
- * with PNG / WebP / VectorDrawable files placed in res/drawable/.
- */
 sealed interface AssetSource {
     data object Procedural : AssetSource
     data class DrawableResource(val resId: Int) : AssetSource
@@ -31,7 +31,9 @@ enum class ScalePattern {
     CHEVRON,
     HEX,
     BANDS,
-    RUNIC
+    RUNIC,
+    MOLTEN,
+    LOTUS
 }
 
 enum class BiomeId(
@@ -105,6 +107,60 @@ enum class BiomeId(
         accentMote = Color(0xFFA0E9F5),
         iceBase = Color(0xFF56C1D6),
         windColor = Color(0xFF8FE6F5)
+    ),
+    VOLCANO(
+        titleRu = "Пепельная Кузня",
+        bleedOuter = Color(0xFF170B08),
+        bleedInner = Color(0xFF2B1410),
+        tileEven = Color(0xFF2E1E1B),
+        tileOdd = Color(0xFF261816),
+        tileVein = Color(0xFF6A2E1E),
+        borderTop = Color(0xFFA84A28),
+        borderSide = Color(0xFF1E0D09),
+        wallBase = Color(0xFF3B2E2B),
+        wallHighlight = Color(0xFF694F48),
+        wallShadow = Color(0xFF191211),
+        crackedBase = Color(0xFF9C4727),
+        crackedSeam = Color(0xFF2C1009),
+        accentMote = Color(0xFFFF8847),
+        iceBase = Color(0xFF49828D),
+        windColor = Color(0xFFFF9B54)
+    ),
+    LOTUS_NIGHT(
+        titleRu = "Ночной Пруд",
+        bleedOuter = Color(0xFF061213),
+        bleedInner = Color(0xFF0D2426),
+        tileEven = Color(0xFF122C2D),
+        tileOdd = Color(0xFF0F2426),
+        tileVein = Color(0xFF1F4B4D),
+        borderTop = Color(0xFF33706C),
+        borderSide = Color(0xFF081718),
+        wallBase = Color(0xFF284240),
+        wallHighlight = Color(0xFF4C7572),
+        wallShadow = Color(0xFF111F1E),
+        crackedBase = Color(0xFF687A59),
+        crackedSeam = Color(0xFF232C1E),
+        accentMote = Color(0xFF7FF5C9),
+        iceBase = Color(0xFF4DA5B8),
+        windColor = Color(0xFF77E2C5)
+    ),
+    CITADEL(
+        titleRu = "Золотая Цитадель",
+        bleedOuter = Color(0xFF17130A),
+        bleedInner = Color(0xFF2A2112),
+        tileEven = Color(0xFF332919),
+        tileOdd = Color(0xFF2B2214),
+        tileVein = Color(0xFF5D4B28),
+        borderTop = Color(0xFFD0A23E),
+        borderSide = Color(0xFF241B0D),
+        wallBase = Color(0xFF594930),
+        wallHighlight = Color(0xFF9C8352),
+        wallShadow = Color(0xFF241D11),
+        crackedBase = Color(0xFFB38D46),
+        crackedSeam = Color(0xFF4A3714),
+        accentMote = Color(0xFFFFE28A),
+        iceBase = Color(0xFF5C9CAE),
+        windColor = Color(0xFFFFD873)
     )
 }
 
@@ -200,6 +256,32 @@ data class SnakeSkin(
                 tongueColor = Color(0xFFE5684C),
                 headHighlight = Color(0xFFBAE39A),
                 pattern = ScalePattern.DIAMOND
+            ),
+            SnakeSkin(
+                id = "magma_drake",
+                titleRu = "Лавовый Дрейк",
+                unlockHintRu = "Сыграй в Лавовую Кузню",
+                bodyPrimary = Color(0xFF3A2926),
+                bodySecondary = Color(0xFFFF7A33),
+                bellyColor = Color(0xFF221614),
+                outlineColor = Color(0xFF100806),
+                eyeIris = Color(0xFFFFD864),
+                tongueColor = Color(0xFFFF9F45),
+                headHighlight = Color(0xFFFF9966),
+                pattern = ScalePattern.MOLTEN
+            ),
+            SnakeSkin(
+                id = "lotus_prism",
+                titleRu = "Призма Лотоса",
+                unlockHintRu = "Набери 1000 очков или 5 ближних уходов",
+                bodyPrimary = Color(0xFF228C82),
+                bodySecondary = Color(0xFFF7D68C),
+                bellyColor = Color(0xFF155751),
+                outlineColor = Color(0xFF082623),
+                eyeIris = Color(0xFF9DFCE1),
+                tongueColor = Color(0xFFF58B73),
+                headHighlight = Color(0xFF7BE8DC),
+                pattern = ScalePattern.LOTUS
             )
         )
 
@@ -256,6 +338,22 @@ data class TrailStyle(
                 primaryColor = Color(0xFFE7725F),
                 secondaryColor = Color(0xFFFFC7BC),
                 shapeKind = TrailShape.LEAF
+            ),
+            TrailStyle(
+                id = "plasma_gold",
+                titleRu = "Звёздная пыль",
+                unlockHintRu = "Выполни 5 ближних уходов",
+                primaryColor = Color(0xFFFFE28A),
+                secondaryColor = Color(0xFF8CEEF0),
+                shapeKind = TrailShape.STAR
+            ),
+            TrailStyle(
+                id = "ember_wave",
+                titleRu = "Угольный поток",
+                unlockHintRu = "Спасись щитом 1 раз",
+                primaryColor = Color(0xFFFF5E36),
+                secondaryColor = Color(0xFFFFC857),
+                shapeKind = TrailShape.DIAMOND
             )
         )
 
@@ -267,5 +365,6 @@ enum class TrailShape {
     DROP,
     DIAMOND,
     SHARD,
-    LEAF
+    LEAF,
+    STAR
 }

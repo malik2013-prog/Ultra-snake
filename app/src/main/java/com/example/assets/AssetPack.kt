@@ -95,6 +95,10 @@ class AssetPack(
             AssetKey.FOOD_CRUSHER -> drawCrusherFood(c, s.toFloat())
             AssetKey.FOOD_PHASE -> drawPhaseFood(c, s.toFloat())
             AssetKey.FOOD_ROT -> drawRotFood(c, s.toFloat())
+            AssetKey.FOOD_MAGNET -> drawMagnetFood(c, s.toFloat())
+            AssetKey.FOOD_FREEZE -> drawFreezeFood(c, s.toFloat())
+            AssetKey.FOOD_SHIELD -> drawShieldFood(c, s.toFloat())
+            AssetKey.FOOD_FRENZY -> drawFrenzyFood(c, s.toFloat())
             AssetKey.PORTAL_RING_A -> drawPortalRing(c, s.toFloat(), isA = true)
             AssetKey.PORTAL_RING_B -> drawPortalRing(c, s.toFloat(), isA = false)
         }
@@ -531,6 +535,157 @@ class AssetPack(
         c.drawCircle(cx - r * 0.38f, cy - r * 0.32f, r * 0.16f, p)
         c.drawCircle(cx + r * 0.28f, cy - r * 0.45f, r * 0.14f, p)
         c.drawCircle(cx + r * 0.06f, cy - r * 0.08f, r * 0.11f, p)
+    }
+
+    private fun drawMagnetFood(c: Canvas, s: Float) {
+        val cx = s * 0.5f
+        val cy = s * 0.5f
+        val r = s * 0.34f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Warm magnetic aura
+        p.shader = RadialGradient(
+            cx, cy, s * 0.48f,
+            intArrayOf(adjustAlpha(0xFFFFD873.toInt(), 0.42f), adjustAlpha(0xFFE5593F.toInt(), 0f)),
+            null, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, s * 0.48f, p)
+        p.shader = null
+
+        // Classic brass-red horseshoe magnet
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = max(3f, s * 0.16f)
+        p.strokeCap = Paint.Cap.BUTT
+        p.color = 0xFFE5533E.toInt()
+        val arcRect = RectF(cx - r * 0.72f, cy - r * 0.65f, cx + r * 0.72f, cy + r * 0.85f)
+        c.drawArc(arcRect, 180f, 180f, false, p)
+        // Side legs
+        c.drawLine(cx - r * 0.72f, cy + r * 0.08f, cx - r * 0.72f, cy + r * 0.68f, p)
+        c.drawLine(cx + r * 0.72f, cy + r * 0.08f, cx + r * 0.72f, cy + r * 0.68f, p)
+        // Steel tips
+        p.color = 0xFFF2ECE0.toInt()
+        c.drawLine(cx - r * 0.72f, cy + r * 0.44f, cx - r * 0.72f, cy + r * 0.76f, p)
+        c.drawLine(cx + r * 0.72f, cy + r * 0.44f, cx + r * 0.72f, cy + r * 0.76f, p)
+        // Specular glint
+        p.color = adjustAlpha(android.graphics.Color.WHITE, 0.5f)
+        p.strokeWidth = max(1f, s * 0.03f)
+        c.drawArc(RectF(cx - r * 0.82f, cy - r * 0.75f, cx + r * 0.82f, cy + r * 0.75f), 205f, 75f, false, p)
+    }
+
+    private fun drawFreezeFood(c: Canvas, s: Float) {
+        val cx = s * 0.5f
+        val cy = s * 0.5f
+        val r = s * 0.36f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        p.shader = RadialGradient(
+            cx, cy, s * 0.48f,
+            intArrayOf(adjustAlpha(0xFF9DF0FF.toInt(), 0.55f), adjustAlpha(0xFF287D9C.toInt(), 0f)),
+            null, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, s * 0.48f, p)
+        p.shader = null
+
+        // Snowflake crystal arms
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = max(1.8f, s * 0.07f)
+        p.color = 0xFFE3FBFF.toInt()
+        for (k in 0 until 6) {
+            val a = k * (PI / 3.0)
+            val ex = cx + cos(a).toFloat() * r
+            val ey = cy + sin(a).toFloat() * r
+            c.drawLine(cx, cy, ex, ey, p)
+            val bx = cx + cos(a).toFloat() * r * 0.58f
+            val by = cy + sin(a).toFloat() * r * 0.58f
+            val b1 = a + 0.65
+            val b2 = a - 0.65
+            c.drawLine(bx, by, bx + cos(b1).toFloat() * r * 0.28f, by + sin(b1).toFloat() * r * 0.28f, p)
+            c.drawLine(bx, by, bx + cos(b2).toFloat() * r * 0.28f, by + sin(b2).toFloat() * r * 0.28f, p)
+        }
+        p.style = Paint.Style.FILL
+        p.color = 0xFF56C8DE.toInt()
+        c.drawCircle(cx, cy, r * 0.24f, p)
+        p.color = android.graphics.Color.WHITE
+        c.drawCircle(cx, cy, r * 0.1f, p)
+    }
+
+    private fun drawShieldFood(c: Canvas, s: Float) {
+        val cx = s * 0.5f
+        val cy = s * 0.5f
+        val r = s * 0.36f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        p.shader = RadialGradient(
+            cx, cy, s * 0.48f,
+            intArrayOf(adjustAlpha(0xFF7BE8B4.toInt(), 0.48f), adjustAlpha(0xFF1A7A4C.toInt(), 0f)),
+            null, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, s * 0.48f, p)
+        p.shader = null
+
+        val shield = Path().apply {
+            moveTo(cx, cy - r)
+            lineTo(cx + r * 0.85f, cy - r * 0.56f)
+            quadTo(cx + r * 0.82f, cy + r * 0.42f, cx, cy + r)
+            quadTo(cx - r * 0.82f, cy + r * 0.42f, cx - r * 0.85f, cy - r * 0.56f)
+            close()
+        }
+        p.shader = LinearGradient(
+            cx - r, cy - r, cx + r, cy + r,
+            intArrayOf(0xFFFFE58F.toInt(), 0xFFECB43D.toInt(), 0xFF9F6E13.toInt()),
+            floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawPath(shield, p)
+        p.shader = null
+
+        // Emerald core inset
+        val core = Path().apply {
+            moveTo(cx, cy - r * 0.58f)
+            lineTo(cx + r * 0.48f, cy - r * 0.3f)
+            quadTo(cx + r * 0.44f, cy + r * 0.24f, cx, cy + r * 0.62f)
+            quadTo(cx - r * 0.44f, cy + r * 0.24f, cx - r * 0.48f, cy - r * 0.3f)
+            close()
+        }
+        p.color = 0xFF2FB373.toInt()
+        c.drawPath(core, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = max(1.2f, s * 0.04f)
+        p.color = 0xFF422C08.toInt()
+        c.drawPath(shield, p)
+    }
+
+    private fun drawFrenzyFood(c: Canvas, s: Float) {
+        val cx = s * 0.5f
+        val cy = s * 0.5f
+        val r = s * 0.22f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        p.shader = RadialGradient(
+            cx, cy, s * 0.48f,
+            intArrayOf(adjustAlpha(0xFFFFE57F.toInt(), 0.58f), adjustAlpha(0xFFECB43D.toInt(), 0f)),
+            null, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, s * 0.48f, p)
+        p.shader = null
+
+        // Cluster of 3 luminous golden berries
+        val berries = listOf(
+            cx to (cy - r * 0.65f),
+            (cx - r * 0.78f) to (cy + r * 0.55f),
+            (cx + r * 0.78f) to (cy + r * 0.55f)
+        )
+        berries.forEach { (bx, by) ->
+            p.shader = RadialGradient(
+                bx - r * 0.3f, by - r * 0.3f, r * 1.3f,
+                intArrayOf(0xFFFFF8C4.toInt(), 0xFFECB43D.toInt(), 0xFF9E640C.toInt()),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
+            c.drawCircle(bx, by, r * 0.92f, p)
+            p.shader = null
+            p.color = adjustAlpha(android.graphics.Color.WHITE, 0.75f)
+            c.drawCircle(bx - r * 0.28f, by - r * 0.28f, r * 0.25f, p)
+        }
     }
 
     private fun drawPortalRing(c: Canvas, s: Float, isA: Boolean) {

@@ -28,19 +28,19 @@ data class PlayerProgress(
     val bestScores: Map<GameMode, Int> = GameMode.entries.associateWith { 0 },
     val totalApples: Int = 0,
     val totalWallsSmashed: Int = 0,
+    val totalOrbsSmashed: Int = 0,
+    val totalNearMisses: Int = 0,
+    val totalShieldsUsed: Int = 0,
     val totalPhasePickups: Int = 0,
     val bestComboOverall: Int = 0,
     val playedBoomerang: Boolean = false,
+    val playedForge: Boolean = false,
     val unlockedSkinIds: Set<String> = setOf("jade_royal"),
     val unlockedTrailIds: Set<String> = setOf("dew")
 ) {
     fun bestFor(mode: GameMode): Int = bestScores[mode] ?: 0
 }
 
-/**
- * Lightweight local repository persisting high scores, compact Ghost replays,
- * unlockable skins/trails, and touch/display preferences.
- */
 class GameRepository(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("supersnake_prefs_v1", Context.MODE_PRIVATE)
@@ -89,18 +89,18 @@ class GameRepository(context: Context) {
             bestScores = bests,
             totalApples = prefs.getInt(KEY_TOTAL_APPLES, 0),
             totalWallsSmashed = prefs.getInt(KEY_TOTAL_WALLS, 0),
+            totalOrbsSmashed = prefs.getInt(KEY_TOTAL_ORBS, 0),
+            totalNearMisses = prefs.getInt(KEY_TOTAL_NEAR_MISS, 0),
+            totalShieldsUsed = prefs.getInt(KEY_TOTAL_SHIELDS, 0),
             totalPhasePickups = prefs.getInt(KEY_TOTAL_PHASE, 0),
             bestComboOverall = prefs.getInt(KEY_BEST_COMBO, 0),
             playedBoomerang = prefs.getBoolean(KEY_PLAYED_BOOM, false),
+            playedForge = prefs.getBoolean(KEY_PLAYED_FORGE, false),
             unlockedSkinIds = unlockedSkins,
             unlockedTrailIds = unlockedTrails
         )
     }
 
-    /**
-     * Persist run metrics, update high score + Ghost if beaten, and return
-     * the updated progress along with newly unlocked cosmetic names.
-     */
     fun recordRun(
         current: PlayerProgress,
         summary: RunSummary,
@@ -113,9 +113,13 @@ class GameRepository(context: Context) {
         }
         val newTotalApples = current.totalApples + summary.applesEaten
         val newTotalWalls = current.totalWallsSmashed + summary.wallsSmashed
+        val newTotalOrbs = current.totalOrbsSmashed + summary.orbsSmashed
+        val newTotalNearMisses = current.totalNearMisses + summary.nearMisses
+        val newTotalShields = current.totalShieldsUsed + summary.shieldsUsed
         val newTotalPhase = current.totalPhasePickups + summary.phasePickups
         val newBestCombo = maxOf(current.bestComboOverall, summary.bestCombo)
         val newPlayedBoom = current.playedBoomerang || summary.mode == GameMode.BOOMERANG
+        val newPlayedForge = current.playedForge || summary.mode == GameMode.FORGE
         val peakScore = maxOf(newBests.values.maxOrNull() ?: 0, summary.score)
 
         val newSkins = current.unlockedSkinIds.toMutableSet()
@@ -130,6 +134,8 @@ class GameRepository(context: Context) {
         tryUnlockSkin("amber_cobra", newTotalWalls >= 5)
         tryUnlockSkin("obsidian_oracle", peakScore >= 700)
         tryUnlockSkin("moss_spirit", newPlayedBoom)
+        tryUnlockSkin("magma_drake", newPlayedForge)
+        tryUnlockSkin("lotus_prism", peakScore >= 1000 || newTotalNearMisses >= 5)
 
         val newTrails = current.unlockedTrailIds.toMutableSet()
         val newlyUnlockedTrailTitles = mutableListOf<String>()
@@ -142,14 +148,20 @@ class GameRepository(context: Context) {
         tryUnlockTrail("frost", newTotalPhase >= 3)
         tryUnlockTrail("gold_leaf", peakScore >= 500)
         tryUnlockTrail("petals", newTotalApples >= 30)
+        tryUnlockTrail("plasma_gold", newTotalNearMisses >= 5)
+        tryUnlockTrail("ember_wave", newTotalShields >= 1)
 
         prefs.edit()
             .putInt("best_${summary.mode.id}", newBests[summary.mode] ?: 0)
             .putInt(KEY_TOTAL_APPLES, newTotalApples)
             .putInt(KEY_TOTAL_WALLS, newTotalWalls)
+            .putInt(KEY_TOTAL_ORBS, newTotalOrbs)
+            .putInt(KEY_TOTAL_NEAR_MISS, newTotalNearMisses)
+            .putInt(KEY_TOTAL_SHIELDS, newTotalShields)
             .putInt(KEY_TOTAL_PHASE, newTotalPhase)
             .putInt(KEY_BEST_COMBO, newBestCombo)
             .putBoolean(KEY_PLAYED_BOOM, newPlayedBoom)
+            .putBoolean(KEY_PLAYED_FORGE, newPlayedForge)
             .putStringSet(KEY_UNLOCKED_SKINS, newSkins)
             .putStringSet(KEY_UNLOCKED_TRAILS, newTrails)
             .apply()
@@ -162,9 +174,13 @@ class GameRepository(context: Context) {
             bestScores = newBests,
             totalApples = newTotalApples,
             totalWallsSmashed = newTotalWalls,
+            totalOrbsSmashed = newTotalOrbs,
+            totalNearMisses = newTotalNearMisses,
+            totalShieldsUsed = newTotalShields,
             totalPhasePickups = newTotalPhase,
             bestComboOverall = newBestCombo,
             playedBoomerang = newPlayedBoom,
+            playedForge = newPlayedForge,
             unlockedSkinIds = newSkins,
             unlockedTrailIds = newTrails
         )
@@ -188,16 +204,12 @@ class GameRepository(context: Context) {
     }
 
     private fun saveGhost(mode: GameMode, frames: List<GhostFrame>) {
-        // Keep up to 1200 frames compactly serialized
         val capped = if (frames.size > 1200) frames.take(1200) else frames
         val arr = JSONArray()
         capped.forEach { f ->
             arr.put(
                 JSONObject().apply {
-                    put("t", f.tick)
-                    put("x", f.x)
-                    put("y", f.y)
-                    put("d", f.dir.ordinal)
+                    put("t", f.tick); put("x", f.x); put("y", f.y); put("d", f.dir.ordinal)
                 }
             )
         }
@@ -218,8 +230,12 @@ class GameRepository(context: Context) {
         private const val KEY_UNLOCKED_TRAILS = "unlocked_trails"
         private const val KEY_TOTAL_APPLES = "total_apples"
         private const val KEY_TOTAL_WALLS = "total_walls"
+        private const val KEY_TOTAL_ORBS = "total_orbs"
+        private const val KEY_TOTAL_NEAR_MISS = "total_near_miss"
+        private const val KEY_TOTAL_SHIELDS = "total_shields"
         private const val KEY_TOTAL_PHASE = "total_phase"
         private const val KEY_BEST_COMBO = "best_combo"
         private const val KEY_PLAYED_BOOM = "played_boom"
+        private const val KEY_PLAYED_FORGE = "played_forge"
     }
 }

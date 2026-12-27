@@ -33,6 +33,7 @@ import com.example.engine.Direction
 import com.example.engine.FoodItem
 import com.example.engine.FoodType
 import com.example.engine.GameSnapshot
+import com.example.engine.HazardState
 import com.example.engine.ParticleKind
 import com.example.viewport.ViewportSpec
 import kotlin.math.PI
@@ -157,6 +158,10 @@ fun GameCanvas(
             // 6. Runic Portals (rotating outer rings)
             drawPortals(snapshot, viewport, assetPack, t)
 
+            // 6b. Dynamic hazards: Lava Vents & Rhythm Spike Traps
+            drawLavaVents(snapshot, viewport, t)
+            drawSpikeTraps(snapshot, viewport, t)
+
             // 7. Solid & cracked destructible walls
             val solidBmp = assetPack[AssetKey.WALL_SOLID]
             val crackedBmp = assetPack[AssetKey.WALL_CRACKED]
@@ -201,24 +206,35 @@ fun GameCanvas(
                 )
             }
 
+            // 9b. Active Magnet pull beams
+            drawMagnetBeams(snapshot, viewport, t)
+
             // 10. Food items with bob animation, glow, and countdown ring
             snapshot.foods.forEach { food ->
                 drawFoodItem(food, viewport, assetPack, t)
             }
+
+            // 10b. Patrolling Sentinel Orbs
+            drawPatrolOrbs(snapshot, viewport, t)
 
             // 11. Living Snake (interpolated 60/120 FPS body, scales, gulp, eye tracking, tongue)
             if (snapshot.body.isNotEmpty()) {
                 drawSnake(snapshot, viewport, skin, trail, t)
             }
 
-            // 12. Particles & Debris shards
+            // 12. Particles, Shards & Shockwaves
             drawParticles(snapshot, viewport)
 
             // 13. Floating score / status popups
             drawFloatingTexts(snapshot, viewport, floatingTextPaint)
         }
 
-        // 14. Brief screen flash tint (Fever start, wall shatter, damage)
+        // 13b. Atmospheric Lantern Cone in Night Hunt mode
+        if (snapshot.mode.usesLantern && snapshot.body.isNotEmpty()) {
+            drawLanternOverlay(snapshot, viewport, t)
+        }
+
+        // 14. Brief screen flash tint (Fever start, wall shatter, shield save, damage)
         if (snapshot.flashAlpha > 0.01f) {
             drawRect(
                 color = Color(snapshot.flashColorArgb).copy(alpha = snapshot.flashAlpha),
@@ -226,7 +242,7 @@ fun GameCanvas(
             )
         }
 
-        // 15. Fever subtle golden edge vignette
+        // 15. Fever golden vignette / Chrono icy cyan vignette
         if (snapshot.feverActive) {
             val pulse = 0.14f + 0.08f * sin(t * 7f)
             drawRect(
@@ -234,6 +250,16 @@ fun GameCanvas(
                     colors = listOf(Color.Transparent, Color(0xFFECB43D).copy(alpha = pulse)),
                     center = Offset(size.width * 0.5f, size.height * 0.5f),
                     radius = size.maxDimension * 0.65f
+                ),
+                size = size
+            )
+        } else if (snapshot.freezeTimerSec > 0f) {
+            val pulse = 0.16f + 0.06f * sin(t * 4f)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Transparent, Color(0xFF56C8DE).copy(alpha = pulse)),
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = size.maxDimension * 0.64f
                 ),
                 size = size
             )
@@ -445,6 +471,10 @@ private fun DrawScope.drawFoodItem(
         FoodType.CRUSHER -> AssetKey.FOOD_CRUSHER
         FoodType.PHASE -> AssetKey.FOOD_PHASE
         FoodType.ROT -> AssetKey.FOOD_ROT
+        FoodType.MAGNET -> AssetKey.FOOD_MAGNET
+        FoodType.FREEZE -> AssetKey.FOOD_FREEZE
+        FoodType.SHIELD -> AssetKey.FOOD_SHIELD
+        FoodType.FRENZY -> AssetKey.FOOD_FRENZY
     }
     val bmp = assetPack[key] ?: return
     val tile = viewport.tileSizePx
@@ -452,16 +482,19 @@ private fun DrawScope.drawFoodItem(
     val cy = viewport.offsetY + (food.cell.y + 0.5f) * tile
 
     val bob = sin(t * 4.2f + food.cell.x * 0.7f) * tile * 0.055f
-    val pulse = 1f + sin(t * 5.2f) * if (food.type == FoodType.GOLD) 0.09f else 0.04f
+    val pulse = 1f + sin(t * 5.2f) * if (food.type == FoodType.GOLD || food.type == FoodType.FRENZY) 0.09f else 0.04f
     val drawSize = (tile * pulse).roundToInt().coerceAtLeast(1)
 
     // Timed food ring indicator
     if (food.maxTtlSec > 0f) {
         val ringColor = when (food.type) {
-            FoodType.GOLD -> Color(0xFFECB43D)
+            FoodType.GOLD, FoodType.FRENZY -> Color(0xFFECB43D)
             FoodType.CRUSHER -> Color(0xFFEB8A3E)
             FoodType.PHASE -> Color(0xFF56C8DE)
             FoodType.ROT -> Color(0xFFC291BF)
+            FoodType.MAGNET -> Color(0xFFE76045)
+            FoodType.FREEZE -> Color(0xFF9DF0FF)
+            FoodType.SHIELD -> Color(0xFF6CE3A7)
             else -> Color.White
         }
         val ringR = tile * 0.48f
@@ -609,24 +642,50 @@ private fun DrawScope.drawSnake(
         }
     }
 
-    // Active mutation halos around head
+    // Active mutation & power-up halos around head
     val head = points[0]
+    if (snapshot.magnetTimerSec > 0f) {
+        val wave = (t * 2.2f) % 1f
+        drawCircle(
+            color = Color(0xFFFFB25E).copy(alpha = (1f - wave) * 0.55f),
+            radius = tile * (0.7f + wave * 2.4f),
+            center = head,
+            style = Stroke(width = (tile * 0.06f).coerceAtLeast(1.5f))
+        )
+    }
     if (isCrusher) {
         val r = tile * (0.62f + 0.08f * sin(t * 14f))
-        drawCircle(
-            color = Color(0xFFFFA83E).copy(alpha = 0.38f),
-            radius = r,
-            center = head
-        )
+        drawCircle(color = Color(0xFFFFA83E).copy(alpha = 0.38f), radius = r, center = head)
     }
     if (isFever) {
         val r = tile * (0.68f + 0.1f * sin(t * 16f))
+        drawCircle(color = Color(0xFFFFD873).copy(alpha = 0.32f), radius = r, center = head)
+    }
+    if (snapshot.hasShield) {
+        val sr = tile * (0.70f + 0.04f * sin(t * 8f))
         drawCircle(
-            color = Color(0xFFFFD873).copy(alpha = 0.32f),
-            radius = r,
+            color = Color(0xFF6CE3A7).copy(alpha = 0.22f),
+            radius = sr,
             center = head
         )
+        drawCircle(
+            color = Color(0xFFECB43D).copy(alpha = 0.82f),
+            radius = sr,
+            center = head,
+            style = Stroke(width = (tile * 0.08f).coerceAtLeast(2f))
+        )
+        drawArc(
+            color = Color.White.copy(alpha = 0.72f),
+            startAngle = (t * 90f) % 360f,
+            sweepAngle = 62f,
+            useCenter = false,
+            topLeft = Offset(head.x - sr, head.y - sr),
+            size = Size(sr * 2f, sr * 2f),
+            style = Stroke(width = (tile * 0.09f).coerceAtLeast(2f), cap = StrokeCap.Round)
+        )
     }
+
+    val invulnBlink = if (snapshot.invulnTimerSec > 0f && ((t * 16f).toInt() % 2 == 0)) 0.45f else 1f
 
     // Articulated head with eye-tracking & flicking forked tongue
     drawSnakeHead(
@@ -635,7 +694,7 @@ private fun DrawScope.drawSnake(
         tile = tile,
         skin = skin,
         t = t,
-        alpha = bodyAlpha,
+        alpha = bodyAlpha * invulnBlink,
         isPhasing = isPhasing
     )
 }
@@ -696,6 +755,20 @@ private fun DrawScope.drawScaleOrnament(
                 center = center,
                 style = Stroke(width = (r * 0.14f).coerceAtLeast(1f))
             )
+        }
+        ScalePattern.MOLTEN -> {
+            val path = Path().apply {
+                moveTo(center.x - r * 0.5f, center.y - r * 0.45f)
+                lineTo(center.x + r * 0.1f, center.y)
+                lineTo(center.x + r * 0.55f, center.y - r * 0.35f)
+                moveTo(center.x + r * 0.1f, center.y)
+                lineTo(center.x - r * 0.25f, center.y + r * 0.5f)
+            }
+            drawPath(path, ornamentColor, style = Stroke(width = (r * 0.24f).coerceAtLeast(1.4f), cap = StrokeCap.Round))
+        }
+        ScalePattern.LOTUS -> {
+            drawOval(ornamentColor, Offset(center.x - r * 0.55f, center.y - r * 0.24f), Size(r * 1.1f, r * 0.48f))
+            drawCircle(Color.White.copy(alpha = 0.55f * alpha), r * 0.18f, center)
         }
     }
 }
@@ -872,6 +945,18 @@ private fun DrawScope.drawTrailShape(kind: TrailShape, center: Offset, r: Float,
         TrailShape.LEAF -> {
             drawOval(color, Offset(center.x - r * 1.2f, center.y - r * 0.65f), Size(r * 2.4f, r * 1.3f))
         }
+        TrailShape.STAR -> {
+            val p = Path()
+            for (k in 0 until 8) {
+                val a = k * (PI / 4.0)
+                val rad = if (k % 2 == 0) r * 1.35f else r * 0.52f
+                val x = center.x + cos(a).toFloat() * rad
+                val y = center.y + sin(a).toFloat() * rad
+                if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close()
+            drawPath(p, color)
+        }
     }
 }
 
@@ -888,6 +973,15 @@ private fun DrawScope.drawParticles(snapshot: GameSnapshot, viewport: ViewportSp
                     radius = r * (1.8f - p.alpha * 0.9f),
                     center = Offset(pt.x, pt.y),
                     style = Stroke(width = (tile * 0.08f).coerceAtLeast(1.5f))
+                )
+            }
+            ParticleKind.SHOCKWAVE -> {
+                val expand = (1f - p.alpha) * 3.8f + 0.5f
+                drawCircle(
+                    color = color.copy(alpha = p.alpha * 0.85f),
+                    radius = r * expand,
+                    center = Offset(pt.x, pt.y),
+                    style = Stroke(width = (tile * 0.14f * p.alpha).coerceAtLeast(1.6f))
                 )
             }
             ParticleKind.SHARD -> {
@@ -994,3 +1088,176 @@ private fun DrawScope.drawGestureIndicator(gesture: GestureVisualState, density:
         )
     }
 }
+
+private fun DrawScope.drawLavaVents(snapshot: GameSnapshot, viewport: ViewportSpec, t: Float) {
+    val tile = viewport.tileSizePx
+    snapshot.lavaVents.forEach { v ->
+        val cx = viewport.offsetX + (v.cell.x + 0.5f) * tile
+        val cy = viewport.offsetY + (v.cell.y + 0.5f) * tile
+        val center = Offset(cx, cy)
+
+        // Basalt caldera base
+        drawCircle(Color(0xFF1F110E), radius = tile * 0.44f, center = center)
+        when (v.state) {
+            HazardState.IDLE -> {
+                drawCircle(Color(0xFF5A2516), radius = tile * 0.24f, center = center)
+            }
+            HazardState.WARN -> {
+                val pulse = 0.5f + 0.5f * sin(t * 22f)
+                drawCircle(Color(0xFFFF7A33).copy(alpha = 0.25f + pulse * 0.35f), tile * 0.44f, center)
+                drawCircle(
+                    color = Color(0xFFFFB25E).copy(alpha = 0.9f),
+                    radius = tile * (0.28f + v.stateFrac * 0.16f),
+                    center = center,
+                    style = Stroke(width = (tile * 0.08f).coerceAtLeast(2f))
+                )
+            }
+            HazardState.ACTIVE -> {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFF2B0), Color(0xFFFF7A33), Color(0xFFB3250B)),
+                        center = center,
+                        radius = tile * 0.48f
+                    ),
+                    radius = tile * (0.46f + 0.05f * sin(t * 18f)),
+                    center = center
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawSpikeTraps(snapshot: GameSnapshot, viewport: ViewportSpec, t: Float) {
+    val tile = viewport.tileSizePx
+    snapshot.spikeTraps.forEach { trap ->
+        val left = viewport.offsetX + trap.cell.x * tile + tile * 0.08f
+        val top = viewport.offsetY + trap.cell.y * tile + tile * 0.08f
+        val s = tile * 0.84f
+        val cx = left + s * 0.5f
+        val cy = top + s * 0.5f
+
+        drawRoundRect(
+            color = Color(0xFF282217),
+            topLeft = Offset(left, top),
+            size = Size(s, s),
+            cornerRadius = CornerRadius(tile * 0.14f, tile * 0.14f)
+        )
+        drawRoundRect(
+            color = Color(0xFF6B5A38),
+            topLeft = Offset(left, top),
+            size = Size(s, s),
+            cornerRadius = CornerRadius(tile * 0.14f, tile * 0.14f),
+            style = Stroke(width = (tile * 0.05f).coerceAtLeast(1.2f))
+        )
+
+        val slots = listOf(
+            Offset(cx - s * 0.24f, cy - s * 0.24f),
+            Offset(cx + s * 0.24f, cy - s * 0.24f),
+            Offset(cx - s * 0.24f, cy + s * 0.24f),
+            Offset(cx + s * 0.24f, cy + s * 0.24f)
+        )
+        when (trap.state) {
+            HazardState.IDLE -> {
+                slots.forEach { pt -> drawCircle(Color(0xFF14110B), s * 0.11f, pt) }
+            }
+            HazardState.WARN -> {
+                val glow = 0.55f + 0.45f * sin(t * 24f)
+                slots.forEach { pt ->
+                    drawCircle(Color(0xFFE76045).copy(alpha = glow), s * 0.13f, pt)
+                }
+            }
+            HazardState.ACTIVE -> {
+                slots.forEach { pt ->
+                    val spike = Path().apply {
+                        moveTo(pt.x, pt.y - s * 0.22f)
+                        lineTo(pt.x + s * 0.12f, pt.y + s * 0.12f)
+                        lineTo(pt.x - s * 0.12f, pt.y + s * 0.12f)
+                        close()
+                    }
+                    drawPath(spike, Color(0xFFF3EFE2))
+                    drawPath(spike, Color(0xFFE76045), style = Stroke(width = 1.4f))
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawPatrolOrbs(snapshot: GameSnapshot, viewport: ViewportSpec, t: Float) {
+    val tile = viewport.tileSizePx
+    val smashable = snapshot.crusherTimerSec > 0f || snapshot.feverActive
+    snapshot.patrolOrbs.forEach { orb ->
+        val pStart = viewport.worldToScreen(orb.start.x + 0.5f, orb.start.y + 0.5f)
+        val pEnd = viewport.worldToScreen(orb.end.x + 0.5f, orb.end.y + 0.5f)
+        drawLine(
+            color = Color(0xFFF4F0E4).copy(alpha = 0.14f),
+            start = Offset(pStart.x, pStart.y),
+            end = Offset(pEnd.x, pEnd.y),
+            strokeWidth = (tile * 0.08f).coerceAtLeast(2f),
+            cap = StrokeCap.Round
+        )
+
+        val pt = viewport.worldToScreen(orb.worldX + 0.5f, orb.worldY + 0.5f)
+        val center = Offset(pt.x, pt.y)
+        val coreColor = if (smashable) Color(0xFFFFD873) else Color(0xFFE76045)
+        val rimColor = if (smashable) Color(0xFFECB43D) else Color(0xFF421A13)
+
+        rotate(degrees = t * 140f, pivot = center) {
+            val spikes = 6
+            val p = Path()
+            for (k in 0 until spikes * 2) {
+                val a = k * (PI / spikes)
+                val rad = if (k % 2 == 0) tile * 0.46f else tile * 0.28f
+                val x = center.x + cos(a).toFloat() * rad
+                val y = center.y + sin(a).toFloat() * rad
+                if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close()
+            drawPath(p, rimColor)
+            drawPath(p, coreColor, style = Stroke(width = (tile * 0.06f).coerceAtLeast(1.5f)))
+        }
+        drawCircle(coreColor, radius = tile * 0.19f, center = center)
+        drawCircle(Color.White.copy(alpha = 0.85f), radius = tile * 0.07f, center = center)
+    }
+}
+
+private fun DrawScope.drawMagnetBeams(snapshot: GameSnapshot, viewport: ViewportSpec, t: Float) {
+    snapshot.magnetBeams.forEach { b ->
+        val a = (b.life / 0.25f).coerceIn(0f, 1f)
+        val p1 = viewport.worldToScreen(b.fromX, b.fromY)
+        val p2 = viewport.worldToScreen(b.toX, b.toY)
+        drawLine(
+            color = Color(0xFFFFC166).copy(alpha = a * 0.9f),
+            start = Offset(p1.x, p1.y),
+            end = Offset(p2.x, p2.y),
+            strokeWidth = (viewport.tileSizePx * (0.09f + 0.04f * sin(t * 45f))).coerceAtLeast(2f),
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun DrawScope.drawLanternOverlay(snapshot: GameSnapshot, viewport: ViewportSpec, t: Float) {
+    val head = snapshot.body.firstOrNull() ?: return
+    val p = snapshot.stepProgress
+    val prv = snapshot.prevBody.firstOrNull() ?: head
+    val dx = head.x - prv.x; val dy = head.y - prv.y
+    val hx = if (abs(dx) > 2) head.x.toFloat() else prv.x + dx * p
+    val hy = if (abs(dy) > 2) head.y.toFloat() else prv.y + dy * p
+    val sc = viewport.worldToScreen(hx + 0.5f, hy + 0.5f)
+    val flicker = 1f + sin(t * 7.2f) * 0.04f
+    val radius = viewport.tileSizePx * 5.8f * flicker
+
+    drawRect(
+        brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0f to Color.Transparent,
+                0.42f to Color(0xFF061012).copy(alpha = 0.16f),
+                0.78f to Color(0xFF050D0F).copy(alpha = 0.58f),
+                1f to Color(0xFF030809).copy(alpha = 0.80f)
+            ),
+            center = Offset(sc.x, sc.y),
+            radius = radius
+        ),
+        size = size
+    )
+}
+

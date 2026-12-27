@@ -234,7 +234,7 @@ fun TitleOverlay(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Mode selector chips
+            // Mode selector carousel (8 handcrafted maps & modes)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -248,16 +248,24 @@ fun TitleOverlay(
                             .clickable { onSelectMode(mode) }
                             .testTag("mode_chip_${mode.id}"),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (active) JadePrimary.copy(alpha = 0.24f) else ForestDeep.copy(alpha = 0.85f),
+                        color = if (active) JadePrimary.copy(alpha = 0.24f) else ForestDeep.copy(alpha = 0.88f),
                         border = BorderStroke(
                             width = if (active) 1.6.dp else 1.dp,
                             color = if (active) JadeLight else ForestOutline
                         )
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(26.dp)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(mode.defaultBiome.accentMote)
+                            )
+                            Spacer(modifier = Modifier.height(5.dp))
                             Text(
                                 text = mode.shortRu,
                                 style = MaterialTheme.typography.titleMedium,
@@ -267,6 +275,11 @@ fun TitleOverlay(
                                 text = "${progress.bestFor(mode)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (active) AmberGlow else IvoryMuted.copy(alpha = 0.7f)
+                            )
+                            Text(
+                                text = "•".repeat(mode.difficultyStars),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) AmberGold else IvoryMuted.copy(alpha = 0.5f)
                             )
                         }
                     }
@@ -394,6 +407,13 @@ fun MinimalGameHud(
                         tint = if (snapshot.boomerangCountdownSec <= 2.5f) AmberGlow else JadeLight
                     )
                 }
+                snapshot.waveCountdownSec >= 0f -> {
+                    HudStatusPill(
+                        icon = Icons.Rounded.AutoAwesome,
+                        text = "В${snapshot.waveNumber} • ${ceil(snapshot.waveCountdownSec).toInt()}с",
+                        tint = JadeLight
+                    )
+                }
                 snapshot.feverActive -> {
                     HudStatusPill(
                         icon = Icons.Rounded.AutoAwesome,
@@ -447,11 +467,11 @@ fun MinimalGameHud(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Ultra-slim Dash Energy & active mutation timer chips
+        // Ultra-slim Dash Energy & active mutation/power-up timer chips
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Bolt,
@@ -462,7 +482,7 @@ fun MinimalGameHud(
             LinearProgressIndicator(
                 progress = { snapshot.dashEnergy },
                 modifier = Modifier
-                    .width(96.dp)
+                    .width(84.dp)
                     .height(5.dp)
                     .clip(RoundedCornerShape(999.dp)),
                 color = if (snapshot.feverActive) AmberGold else JadePrimary,
@@ -472,17 +492,20 @@ fun MinimalGameHud(
 
             Spacer(modifier = Modifier.weight(1f))
 
+            if (snapshot.hasShield) {
+                MutationChip(label = "ЩИТ", color = JadeLight)
+            }
+            if (snapshot.magnetTimerSec > 0f) {
+                MutationChip(label = "МАГ ${ceil(snapshot.magnetTimerSec).toInt()}", color = TerracottaCoral)
+            }
+            if (snapshot.freezeTimerSec > 0f) {
+                MutationChip(label = "ЛЁД ${ceil(snapshot.freezeTimerSec).toInt()}", color = GlacialCyan)
+            }
             if (snapshot.crusherTimerSec > 0f) {
-                MutationChip(
-                    label = "ДРОБ ${ceil(snapshot.crusherTimerSec).toInt()}с",
-                    color = AmberGold
-                )
+                MutationChip(label = "ДРОБ ${ceil(snapshot.crusherTimerSec).toInt()}", color = AmberGold)
             }
             if (snapshot.phaseTimerSec > 0f) {
-                MutationChip(
-                    label = "ФАЗА ${ceil(snapshot.phaseTimerSec).toInt()}с",
-                    color = GlacialCyan
-                )
+                MutationChip(label = "ФАЗА ${ceil(snapshot.phaseTimerSec).toInt()}", color = GlacialCyan)
             }
         }
     }
@@ -698,9 +721,29 @@ fun GameOverOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        StatCell(Modifier.weight(1f), "СТЕНЫ", "${summary.wallsSmashed}")
-                        StatCell(Modifier.weight(1f), "ВРЕМЯ", "${summary.durationSec.toInt()}с")
+                        StatCell(Modifier.weight(1f), "СТЕНЫ/СТР", "${summary.wallsSmashed}/${summary.orbsSmashed}")
+                        StatCell(Modifier.weight(1f), "БЛИЗКО", "${summary.nearMisses}")
                         StatCell(Modifier.weight(1f), "РЕКОРД", "${maxOf(summary.score, summary.previousBest)}")
+                    }
+
+                    if (summary.earnedMedals.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(summary.earnedMedals) { medal ->
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = AmberGold.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.7f))
+                                ) {
+                                    Text(
+                                        text = medal,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AmberGlow,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     val unlockedAll = summary.newlyUnlockedSkins + summary.newlyUnlockedTrails

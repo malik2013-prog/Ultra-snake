@@ -150,4 +150,83 @@ class GameEngineCollisionTest {
         assertFalse(engine.currentSnapshot.isGameOver)
         assertEquals(Cell(0, 5), engine.currentSnapshot.body.first())
     }
+
+    @Test
+    fun `shield saves snake from fatal lava vent eruption`() {
+        val engine = GameEngine(cols = 16, rows = 20, random = Random(9))
+        engine.setupCustomStateForTest(
+            testMode = GameMode.FORGE,
+            testBody = listOf(Cell(5, 5), Cell(4, 5), Cell(3, 5)),
+            testDir = Direction.RIGHT,
+            testLavaVents = listOf(
+                com.example.engine.LavaVent(
+                    cell = Cell(6, 5),
+                    state = com.example.engine.HazardState.ACTIVE
+                )
+            ),
+            shield = true
+        )
+        engine.forceStepForTest()
+        val snap = engine.currentSnapshot
+        assertFalse(snap.isGameOver)
+        assertFalse(snap.hasShield)
+        assertEquals(1, snap.shieldsUsed)
+        assertTrue(snap.invulnTimerSec > 0f)
+    }
+
+    @Test
+    fun `magnet pulls nearby food into score and records beam`() {
+        val engine = GameEngine(cols = 16, rows = 20, random = Random(10))
+        engine.setupCustomStateForTest(
+            testMode = GameMode.CLASSIC,
+            testBody = listOf(Cell(5, 5), Cell(4, 5), Cell(3, 5)),
+            testDir = Direction.RIGHT,
+            testFoods = listOf(FoodItem(Cell(8, 5), FoodType.GOLD)),
+            magnetSec = 5f
+        )
+        engine.forceStepForTest()
+        val snap = engine.currentSnapshot
+        assertTrue(snap.score > 0)
+        assertEquals(1, snap.applesEaten)
+        assertTrue(snap.magnetBeams.isNotEmpty())
+    }
+
+    @Test
+    fun `patrol orb is fatal without crusher and smashable with crusher`() {
+        val orb = com.example.engine.PatrolOrb(id = 1, start = Cell(6, 5), end = Cell(6, 5), progress = 0f)
+        val fatalEngine = GameEngine(cols = 16, rows = 20, random = Random(11))
+        fatalEngine.setupCustomStateForTest(
+            testMode = GameMode.NIGHT_HUNT,
+            testBody = listOf(Cell(5, 5), Cell(4, 5), Cell(3, 5)),
+            testDir = Direction.RIGHT,
+            testOrbs = listOf(orb)
+        )
+        fatalEngine.forceStepForTest()
+        assertTrue(fatalEngine.currentSnapshot.isGameOver)
+        assertEquals(DeathReason.ORB, fatalEngine.currentSnapshot.deathReason)
+
+        val smashEngine = GameEngine(cols = 16, rows = 20, random = Random(11))
+        smashEngine.setupCustomStateForTest(
+            testMode = GameMode.NIGHT_HUNT,
+            testBody = listOf(Cell(5, 5), Cell(4, 5), Cell(3, 5)),
+            testDir = Direction.RIGHT,
+            testOrbs = listOf(orb),
+            crusherSec = 5f
+        )
+        smashEngine.forceStepForTest()
+        assertFalse(smashEngine.currentSnapshot.isGameOver)
+        assertEquals(1, smashEngine.currentSnapshot.orbsSmashed)
+        assertTrue(smashEngine.currentSnapshot.patrolOrbs.isEmpty())
+    }
+
+    @Test
+    fun `all 8 map layouts spawn cleanly without immediate collisions`() {
+        for (mode in GameMode.entries) {
+            val layout = com.example.engine.LevelLayouts.build(mode, cols = 16, rows = 24)
+            assertTrue("Spawn body missing for $mode", layout.spawnBody.isNotEmpty())
+            val head = layout.spawnBody.first()
+            assertFalse("Spawn intersects solid wall in $mode", head in layout.solidWalls)
+            assertFalse("Spawn intersects cracked wall in $mode", head in layout.crackedWalls)
+        }
+    }
 }
