@@ -33,7 +33,8 @@ enum class ScalePattern {
     BANDS,
     RUNIC,
     MOLTEN,
-    LOTUS
+    LOTUS,
+    OUROBOROS
 }
 
 enum class BiomeId(
@@ -282,6 +283,19 @@ data class SnakeSkin(
                 tongueColor = Color(0xFFF58B73),
                 headHighlight = Color(0xFF7BE8DC),
                 pattern = ScalePattern.LOTUS
+            ),
+            SnakeSkin(
+                id = "ouroboros_eternal",
+                titleRu = "Вечный Уроборос",
+                unlockHintRu = "Замкни круг за хвост (или 5 тапов по названию)",
+                bodyPrimary = Color(0xFFC59635),
+                bodySecondary = Color(0xFF1F4E3F),
+                bellyColor = Color(0xFF7D5915),
+                outlineColor = Color(0xFF1A1408),
+                eyeIris = Color(0xFF7FF5C9),
+                tongueColor = Color(0xFFFFD873),
+                headHighlight = Color(0xFFFFECA6),
+                pattern = ScalePattern.OUROBOROS
             )
         )
 

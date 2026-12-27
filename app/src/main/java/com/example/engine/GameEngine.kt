@@ -78,8 +78,12 @@ class GameEngine(
     private var phaseTimerSec: Float = 0f
     private var magnetTimerSec: Float = 0f
     private var freezeTimerSec: Float = 0f
+    private var ouroborosTimerSec: Float = 0f
+    private var ouroborosCooldownSec: Float = 0f
     private var hasShield: Boolean = false
     private var invulnTimerSec: Float = 0f
+    private var consecutiveTurnSign: Int = 0
+    private var consecutiveTurnCount: Int = 0
 
     // Mode timers
     private var timeElapsedSec: Float = 0f
@@ -101,6 +105,7 @@ class GameEngine(
     private var bestCombo: Int = 0
     private var phasePickups: Int = 0
     private var rotPickups: Int = 0
+    private var ouroborosCount: Int = 0
     private var pendingGrowth: Int = 0
 
     // Ghost record & replay
@@ -179,6 +184,13 @@ class GameEngine(
         }
     }
 
+    /** Wakes the golden Ouroboros burst on the live title-screen demo snake. */
+    fun triggerTitleOuroborosEasterEgg() {
+        val center = body.firstOrNull() ?: Cell(cols / 2, rows / 2)
+        ouroborosCooldownSec = 0f
+        triggerOuroboros(center)
+    }
+
     fun update(dtSec: Float) {
         val dt = dtSec.coerceIn(0f, 0.05f)
         if (isPaused || !isRunning) return
@@ -229,6 +241,8 @@ class GameEngine(
         if (phaseTimerSec > 0f) phaseTimerSec = (phaseTimerSec - dt).coerceAtLeast(0f)
         if (magnetTimerSec > 0f) magnetTimerSec = (magnetTimerSec - dt).coerceAtLeast(0f)
         if (freezeTimerSec > 0f) freezeTimerSec = (freezeTimerSec - dt).coerceAtLeast(0f)
+        if (ouroborosTimerSec > 0f) ouroborosTimerSec = (ouroborosTimerSec - dt).coerceAtLeast(0f)
+        if (ouroborosCooldownSec > 0f) ouroborosCooldownSec = (ouroborosCooldownSec - dt).coerceAtLeast(0f)
 
         if (isDashing) {
             dashEnergy = (dashEnergy - dt * 0.65f).coerceAtLeast(0f)
@@ -317,8 +331,12 @@ class GameEngine(
         phaseTimerSec = 0f
         magnetTimerSec = 0f
         freezeTimerSec = 0f
+        ouroborosTimerSec = 0f
+        ouroborosCooldownSec = 0f
         hasShield = false
         invulnTimerSec = 0f
+        consecutiveTurnSign = 0
+        consecutiveTurnCount = 0
         timeElapsedSec = 0f
         hazardClockSec = 0f
         timeRemainingSec = if (selectedMode == GameMode.TIME_ATTACK) 90f else -1f
@@ -335,6 +353,7 @@ class GameEngine(
         bestCombo = 0
         phasePickups = 0
         rotPickups = 0
+        ouroborosCount = 0
 
         inputBuffer.clear()
         particles.clear()
@@ -483,6 +502,19 @@ class GameEngine(
             direction = inputBuffer.consume(direction)
         }
 
+        // Track consecutive turns in the same rotational direction (Ouroboros loop)
+        if (!isDemo && direction != prevDirection) {
+            val sign = turnSign(prevDirection, direction)
+            if (sign != 0) {
+                if (sign == consecutiveTurnSign) {
+                    consecutiveTurnCount++
+                } else {
+                    consecutiveTurnSign = sign
+                    consecutiveTurnCount = 1
+                }
+            }
+        }
+
         val currentHead = body.first()
         var nextHead = currentHead + direction
 
@@ -581,14 +613,22 @@ class GameEngine(
             }
         }
 
-        // Self collision
+        // Self collision & Ouroboros triggers
         val foodHere = foods.firstOrNull { it.cell == nextHead }
         val willGrow = pendingGrowth > 0 || (foodHere != null && foodHere.type != FoodType.ROT)
         val collisionBody = if (willGrow) body else body.dropLast(1)
-        if (nextHead in collisionBody && phaseTimerSec <= 0f && invulnTimerSec <= 0f) {
+        val bitTailInPhase = !isDemo && body.size >= 4 && nextHead == body.last() && phaseTimerSec > 0f
+        if (bitTailInPhase && ouroborosCooldownSec <= 0f) {
+            triggerOuroboros(nextHead)
+        } else if (nextHead in collisionBody && phaseTimerSec <= 0f && invulnTimerSec <= 0f) {
             if (tryShieldSave(currentHead, DeathReason.SELF)) return
             handleDeath(DeathReason.SELF)
             return
+        }
+
+        if (!isDemo && consecutiveTurnCount >= 4 && body.size >= 6 && ouroborosCooldownSec <= 0f) {
+            consecutiveTurnCount = 0
+            triggerOuroboros(currentHead)
         }
 
         // Move body
@@ -646,6 +686,45 @@ class GameEngine(
         }
 
         if (!isDemo) recordGhostFrame()
+    }
+
+    private fun turnSign(from: Direction, to: Direction): Int = when (from) {
+        Direction.RIGHT -> when (to) { Direction.DOWN -> 1; Direction.UP -> -1; else -> 0 }
+        Direction.DOWN -> when (to) { Direction.LEFT -> 1; Direction.RIGHT -> -1; else -> 0 }
+        Direction.LEFT -> when (to) { Direction.UP -> 1; Direction.DOWN -> -1; else -> 0 }
+        Direction.UP -> when (to) { Direction.RIGHT -> 1; Direction.LEFT -> -1; else -> 0 }
+    }
+
+    private fun triggerOuroboros(cell: Cell) {
+        ouroborosCount++
+        ouroborosTimerSec = 3.2f
+        ouroborosCooldownSec = 8.0f
+        invulnTimerSec = maxOf(invulnTimerSec, 2.8f)
+        dashEnergy = 1f
+        if (!isDemo) {
+            score += (300 * effectiveMultiplier()).toInt()
+        }
+        hitstopSec = 0.055f
+        shakeIntensity = maxOf(shakeIntensity, 0.5f)
+        flashAlpha = 0.28f
+        flashColorArgb = 0xFFECB43D.toInt()
+        spawnShockwave(cell, 0xFFECB43D.toInt())
+        spawnBurst(cell, 0xFFFFE169.toInt(), 18, ParticleKind.SPARK)
+        particles.add(
+            Particle(
+                x = cell.x + 0.5f,
+                y = cell.y + 0.5f,
+                vx = 0f,
+                vy = 0f,
+                life = 0.65f,
+                maxLife = 0.65f,
+                size = 0.8f,
+                colorArgb = 0xFFFFD873.toInt(),
+                kind = ParticleKind.RING
+            )
+        )
+        addFloatingText(cell, "∞ УРОБОРОС!", 0xFFFFE169.toInt(), scale = 1.32f)
+        onEvent(GameEvent.Ouroboros)
     }
 
     private fun tryShieldSave(safeHead: Cell, reason: DeathReason): Boolean {
@@ -1047,6 +1126,8 @@ class GameEngine(
         spikeTraps.clear(); spikeTraps.addAll(testSpikeTraps)
         patrolOrbs.clear(); patrolOrbs.addAll(testOrbs)
         crusherTimerSec = crusherSec; phaseTimerSec = phaseSec; magnetTimerSec = magnetSec
+        ouroborosTimerSec = 0f; ouroborosCooldownSec = 0f; ouroborosCount = 0
+        consecutiveTurnSign = 0; consecutiveTurnCount = 0
         hasShield = shield; invulnTimerSec = 0f; inputBuffer.clear(); portalCooldownTicks = 0; pendingGrowth = 0
     }
 
@@ -1070,6 +1151,7 @@ class GameEngine(
             dashEnergy = dashEnergy, isDashing = isDashing,
             crusherTimerSec = crusherTimerSec, phaseTimerSec = phaseTimerSec,
             magnetTimerSec = magnetTimerSec, freezeTimerSec = freezeTimerSec,
+            ouroborosTimerSec = ouroborosTimerSec,
             hasShield = hasShield, invulnTimerSec = invulnTimerSec,
             timeRemainingSec = timeRemainingSec, boomerangCountdownSec = boomerangCountdownSec,
             waveNumber = waveNumber, waveCountdownSec = waveCountdownSec,
@@ -1078,6 +1160,7 @@ class GameEngine(
             wallsSmashed = wallsSmashed, orbsSmashed = orbsSmashed,
             nearMisses = nearMisses, shieldsUsed = shieldsUsed,
             bestCombo = bestCombo, phasePickups = phasePickups, rotPickups = rotPickups,
+            ouroborosCount = ouroborosCount,
             onIce = head != null && head in iceCells,
             inWind = head != null && windDirectionAt(head) != null,
             flashAlpha = flashAlpha, flashColorArgb = flashColorArgb

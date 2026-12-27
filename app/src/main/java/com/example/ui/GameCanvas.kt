@@ -109,8 +109,15 @@ fun GameCanvas(
             size = size
         )
 
-        // Decorative subtle architectural rings in the bleed area
-        drawBleedAtmosphere(biome, viewport, ambientMotes, t, snapshot.feverActive)
+        // Decorative subtle architectural rings and faint Ouroboros watermark in the bleed area
+        drawBleedAtmosphere(
+            biome = biome,
+            viewport = viewport,
+            motes = ambientMotes,
+            t = t,
+            fever = snapshot.feverActive,
+            ouroborosActive = snapshot.ouroborosTimerSec > 0f
+        )
 
         // 2. Camera shake offset in physical pixels
         val shakeMag = snapshot.shakeIntensity * viewport.tileSizePx * 0.24f
@@ -285,8 +292,48 @@ private fun DrawScope.drawBleedAtmosphere(
     viewport: ViewportSpec,
     motes: List<AmbientMote>,
     t: Float,
-    fever: Boolean
+    fever: Boolean,
+    ouroborosActive: Boolean
 ) {
+    // Subtle rotating Ouroboros serpent-ring watermark behind the board
+    val ringCenter = Offset(viewport.playfieldRect.centerX, viewport.playfieldRect.centerY)
+    val ringRadius = min(viewport.playfieldRect.width, viewport.playfieldRect.height) * 0.56f
+    val ringColor = if (ouroborosActive || fever) Color(0xFFECB43D) else biome.accentMote
+    val ringAlpha = if (ouroborosActive) 0.22f + 0.06f * sin(t * 7f) else 0.075f
+    val strokeW = (viewport.density * 3.2f).coerceAtLeast(2f)
+
+    rotate(degrees = (t * if (ouroborosActive) 28f else 6f) % 360f, pivot = ringCenter) {
+        drawArc(
+            color = ringColor.copy(alpha = ringAlpha),
+            startAngle = 14f,
+            sweepAngle = 330f,
+            useCenter = false,
+            topLeft = Offset(ringCenter.x - ringRadius, ringCenter.y - ringRadius),
+            size = Size(ringRadius * 2f, ringRadius * 2f),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+        )
+        // Small inner rune circle
+        drawCircle(
+            color = ringColor.copy(alpha = ringAlpha * 0.55f),
+            radius = ringRadius * 0.88f,
+            center = ringCenter,
+            style = Stroke(width = strokeW * 0.38f)
+        )
+        // Stylized serpent head closing toward the tail tip at ~0 degrees
+        val headAngle = Math.toRadians(6.0)
+        val hx = ringCenter.x + cos(headAngle).toFloat() * ringRadius
+        val hy = ringCenter.y + sin(headAngle).toFloat() * ringRadius
+        val headR = strokeW * 2.2f
+        val headPath = Path().apply {
+            moveTo(hx - headR * 0.4f, hy - headR * 1.4f)
+            lineTo(hx + headR * 1.0f, hy - headR * 0.1f)
+            lineTo(hx - headR * 0.2f, hy + headR * 0.9f)
+            lineTo(hx - headR * 1.0f, hy - headR * 0.3f)
+            close()
+        }
+        drawPath(headPath, ringColor.copy(alpha = ringAlpha * 1.45f))
+    }
+
     val accent = if (fever) Color(0xFFFFD873) else biome.accentMote
     motes.forEach { m ->
         val x = ((m.nx + sin(t * 0.4f + m.phase) * 0.03f) * size.width)
@@ -661,6 +708,26 @@ private fun DrawScope.drawSnake(
         val r = tile * (0.68f + 0.1f * sin(t * 16f))
         drawCircle(color = Color(0xFFFFD873).copy(alpha = 0.32f), radius = r, center = head)
     }
+    if (snapshot.ouroborosTimerSec > 0f) {
+        val or = tile * (0.78f + 0.08f * sin(t * 10f))
+        drawCircle(color = Color(0xFFECB43D).copy(alpha = 0.22f), radius = or, center = head)
+        rotate(degrees = (t * 145f) % 360f, pivot = head) {
+            drawArc(
+                color = Color(0xFFFFE169).copy(alpha = 0.92f),
+                startAngle = 18f,
+                sweepAngle = 324f,
+                useCenter = false,
+                topLeft = Offset(head.x - or, head.y - or),
+                size = Size(or * 2f, or * 2f),
+                style = Stroke(width = (tile * 0.095f).coerceAtLeast(2.2f), cap = StrokeCap.Round)
+            )
+            // Golden miniature serpent head node biting its tail
+            val nodeX = head.x + or
+            val nodeY = head.y
+            drawCircle(Color(0xFF1F4D37), radius = tile * 0.14f, center = Offset(nodeX, nodeY))
+            drawCircle(Color(0xFFFFE169), radius = tile * 0.10f, center = Offset(nodeX, nodeY))
+        }
+    }
     if (snapshot.hasShield) {
         val sr = tile * (0.70f + 0.04f * sin(t * 8f))
         drawCircle(
@@ -769,6 +836,23 @@ private fun DrawScope.drawScaleOrnament(
         ScalePattern.LOTUS -> {
             drawOval(ornamentColor, Offset(center.x - r * 0.55f, center.y - r * 0.24f), Size(r * 1.1f, r * 0.48f))
             drawCircle(Color.White.copy(alpha = 0.55f * alpha), r * 0.18f, center)
+        }
+        ScalePattern.OUROBOROS -> {
+            val ringR = r * 0.54f
+            drawArc(
+                color = ornamentColor,
+                startAngle = 22f,
+                sweepAngle = 316f,
+                useCenter = false,
+                topLeft = Offset(center.x - ringR, center.y - ringR),
+                size = Size(ringR * 2f, ringR * 2f),
+                style = Stroke(width = (r * 0.20f).coerceAtLeast(1.4f), cap = StrokeCap.Round)
+            )
+            drawCircle(
+                color = Color(0xFFFFE169).copy(alpha = 0.9f * alpha),
+                radius = r * 0.18f,
+                center = Offset(center.x + ringR * 0.92f, center.y)
+            )
         }
     }
 }

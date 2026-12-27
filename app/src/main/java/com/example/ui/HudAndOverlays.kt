@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,8 +52,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -94,8 +101,19 @@ fun TitleOverlay(
     onPlay: () -> Unit,
     onOpenSkins: () -> Unit,
     onOpenSettings: () -> Unit,
-    onToggleMute: () -> Unit
+    onToggleMute: () -> Unit,
+    onOuroborosEasterEgg: () -> Unit = {}
 ) {
+    var titleTapCount by remember { mutableIntStateOf(0) }
+    var showOuroborosToast by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showOuroborosToast) {
+        if (showOuroborosToast) {
+            delay(3200L)
+            showOuroborosToast = false
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -213,6 +231,25 @@ fun TitleOverlay(
                 .padding(horizontal = 20.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            AnimatedVisibility(
+                visible = showOuroborosToast,
+                enter = fadeIn() + scaleIn(initialScale = 0.86f),
+                exit = fadeOut()
+            ) {
+                Surface(
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    color = AmberGold.copy(alpha = 0.22f),
+                    border = BorderStroke(1.2.dp, AmberGold)
+                ) {
+                    Text(
+                        text = "∞ Вечный Уроборос пробуждён!",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AmberGlow,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
             Text(
                 text = "СУПЕР-ПУПЕР",
                 style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 4.sp),
@@ -221,7 +258,20 @@ fun TitleOverlay(
             Text(
                 text = "ЗМЕЙКА",
                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp, lineHeight = 52.sp),
-                color = IvoryText
+                color = IvoryText,
+                modifier = Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        titleTapCount++
+                        if (titleTapCount >= 5) {
+                            titleTapCount = 0
+                            showOuroborosToast = true
+                            onOuroborosEasterEgg()
+                        }
+                    }
+                    .testTag("title_snake_text")
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -506,6 +556,9 @@ fun MinimalGameHud(
             }
             if (snapshot.phaseTimerSec > 0f) {
                 MutationChip(label = "ФАЗА ${ceil(snapshot.phaseTimerSec).toInt()}", color = GlacialCyan)
+            }
+            if (snapshot.ouroborosTimerSec > 0f) {
+                MutationChip(label = "∞ УРОБ ${ceil(snapshot.ouroborosTimerSec).toInt()}", color = AmberGlow)
             }
         }
     }

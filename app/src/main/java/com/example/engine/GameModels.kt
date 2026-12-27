@@ -285,6 +285,7 @@ data class RunSummary(
     val phasePickups: Int,
     val rotPickups: Int,
     val waveReached: Int,
+    val ouroborosCount: Int = 0,
     val durationSec: Float,
     val reason: DeathReason,
     val earnedMedals: List<String> = emptyList(),
@@ -312,6 +313,7 @@ sealed interface GameEvent {
     data object FeverStart : GameEvent
     data object BoomerangFlip : GameEvent
     data object WaveAdvance : GameEvent
+    data object Ouroboros : GameEvent
     data class GameOver(val reason: DeathReason) : GameEvent
 }
 
@@ -390,6 +392,8 @@ data class GameSnapshot(
     val bestCombo: Int,
     val phasePickups: Int,
     val rotPickups: Int,
+    val ouroborosTimerSec: Float = 0f,
+    val ouroborosCount: Int = 0,
     val onIce: Boolean,
     val inWind: Boolean,
     val flashAlpha: Float,

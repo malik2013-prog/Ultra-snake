@@ -305,7 +305,8 @@ fun GameScreen(viewModel: GameViewModel) {
                     onPlay = { viewModel.startRun(uiState.settings.selectedMode) },
                     onOpenSkins = { viewModel.setSkinsSheetOpen(true) },
                     onOpenSettings = { viewModel.setSettingsSheetOpen(true) },
-                    onToggleMute = viewModel::toggleMuteAll
+                    onToggleMute = viewModel::toggleMuteAll,
+                    onOuroborosEasterEgg = viewModel::onTitleOuroborosTriggered
                 )
             }
             ScreenPhase.PLAYING -> {

@@ -58,6 +58,7 @@ class ProceduralAudioEngine {
     private val bufNearMiss: ShortArray by lazy { synthNearMissZip() }
     private val bufFrenzy: ShortArray by lazy { synthFrenzyFanfare() }
     private val bufOrbSmash: ShortArray by lazy { synthOrbSmash() }
+    private val bufOuroboros: ShortArray by lazy { synthOuroborosChime() }
 
     fun playTurn() = playPcm(bufTurn, volume = 0.28f)
     fun playEatGold() = playPcm(bufGold, volume = 0.55f)
@@ -71,6 +72,7 @@ class ProceduralAudioEngine {
     fun playNearMiss() = playPcm(bufNearMiss, volume = 0.42f)
     fun playEatFrenzy() = playPcm(bufFrenzy, volume = 0.6f)
     fun playOrbSmash() = playPcm(bufOrbSmash, volume = 0.68f)
+    fun playOuroboros() = playPcm(bufOuroboros, volume = 0.66f)
     fun playWallBreak() = playPcm(bufWallBreak, volume = 0.62f)
     fun playPortal() = playPcm(bufPortal, volume = 0.5f)
     fun playDash() = playPcm(bufDash, volume = 0.45f)
@@ -512,6 +514,25 @@ class ProceduralAudioEngine {
             val sparkle = sin(2.0 * PI * 987.77 * t) * exp(-t * 14.0) * 0.28
             val noise = (rng.nextDouble() * 2.0 - 1.0) * 0.35 * exp(-t * 24.0)
             out[i] = ((impact + sparkle + noise) * env * 27000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthOuroborosChime(): ShortArray {
+        val n = (sampleRate * 0.85).toInt()
+        val out = ShortArray(n)
+        // Symmetrical cyclic fifths evoking endless Ouroboros resonance
+        val tones = doubleArrayOf(220.0, 329.63, 440.0, 554.37, 659.25, 880.0)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            val p = t / 0.85
+            val swell = sin(PI * p) * exp(-t * 1.4)
+            var sum = 0.0
+            for (k in tones.indices) {
+                val wobble = 1.0 + 0.004 * sin(2.0 * PI * (2.5 + k * 0.4) * t)
+                sum += sin(2.0 * PI * tones[k] * wobble * t) * (0.24 - k * 0.02)
+            }
+            out[i] = (sum * swell * 26000.0).toInt().coerceIn(-32767, 32767).toShort()
         }
         return out
     }

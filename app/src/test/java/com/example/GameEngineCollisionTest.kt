@@ -229,4 +229,63 @@ class GameEngineCollisionTest {
             assertFalse("Spawn intersects cracked wall in $mode", head in layout.crackedWalls)
         }
     }
+
+    @Test
+    fun `four consecutive clockwise turns trigger ouroboros bonus`() {
+        val events = mutableListOf<com.example.engine.GameEvent>()
+        val engine = GameEngine(cols = 16, rows = 20, random = Random(12)) { events.add(it) }
+        val longSnake = listOf(
+            Cell(8, 8), Cell(7, 8), Cell(6, 8), Cell(5, 8), Cell(4, 8), Cell(3, 8)
+        )
+        engine.setupCustomStateForTest(
+            testMode = GameMode.CLASSIC,
+            testBody = longSnake,
+            testDir = Direction.RIGHT
+        )
+        // Turn 1: RIGHT -> DOWN (head moves to 8,9 then 8,10)
+        assertTrue(engine.queueDirection(Direction.DOWN))
+        engine.forceStepForTest()
+        engine.forceStepForTest()
+        // Turn 2: DOWN -> LEFT (head moves to 7,10 then 6,10)
+        assertTrue(engine.queueDirection(Direction.LEFT))
+        engine.forceStepForTest()
+        engine.forceStepForTest()
+        // Turn 3: LEFT -> UP (head moves to 6,9 then 6,8)
+        assertTrue(engine.queueDirection(Direction.UP))
+        engine.forceStepForTest()
+        engine.forceStepForTest()
+        // Turn 4: UP -> RIGHT (head moves to 7,8)
+        assertTrue(engine.queueDirection(Direction.RIGHT))
+        engine.forceStepForTest()
+
+        val snap = engine.currentSnapshot
+        assertFalse(snap.isGameOver)
+        assertEquals(1, snap.ouroborosCount)
+        assertTrue(snap.ouroborosTimerSec > 0f)
+        assertTrue(snap.score >= 300)
+        assertTrue(events.contains(com.example.engine.GameEvent.Ouroboros))
+    }
+
+    @Test
+    fun `biting tail tip while phase is active triggers ouroboros safely`() {
+        val events = mutableListOf<com.example.engine.GameEvent>()
+        val engine = GameEngine(cols = 16, rows = 20, random = Random(13)) { events.add(it) }
+        // Next step RIGHT from (5,5) hits exact tail tip at (6,5)
+        val snakeLoop = listOf(
+            Cell(5, 5), Cell(5, 4), Cell(6, 4), Cell(7, 4), Cell(7, 5), Cell(6, 5)
+        )
+        engine.setupCustomStateForTest(
+            testMode = GameMode.CLASSIC,
+            testBody = snakeLoop,
+            testDir = Direction.RIGHT,
+            phaseSec = 4f
+        )
+        engine.forceStepForTest()
+        val snap = engine.currentSnapshot
+        assertFalse(snap.isGameOver)
+        assertEquals(1, snap.ouroborosCount)
+        assertTrue(snap.ouroborosTimerSec > 0f)
+        assertTrue(snap.score >= 300)
+        assertTrue(events.contains(com.example.engine.GameEvent.Ouroboros))
+    }
 }

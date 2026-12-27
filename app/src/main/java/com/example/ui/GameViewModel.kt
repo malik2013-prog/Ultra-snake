@@ -210,6 +210,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (!nextMuted) audio.playUiTap()
     }
 
+    fun onTitleOuroborosTriggered() {
+        audio.playOuroboros()
+        vibrateComboAccent()
+        engine.triggerTitleOuroborosEasterEgg()
+        val (updatedProgress, _) = repository.unlockOuroborosEasterEgg(_uiState.value.progress)
+        _uiState.update {
+            it.copy(
+                progress = updatedProgress,
+                snapshot = engine.currentSnapshot
+            )
+        }
+    }
+
     fun setSkinsSheetOpen(open: Boolean) {
         audio.playUiTap()
         _uiState.update { it.copy(showSkinsSheet = open) }
@@ -369,6 +382,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 audio.playBoomerangFlip()
                 vibrateComboAccent()
             }
+            GameEvent.Ouroboros -> {
+                audio.playOuroboros()
+                vibrateComboAccent()
+            }
             is GameEvent.GameOver -> {
                 audio.playHit()
                 vibrateImpactHeavy()
@@ -382,6 +399,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     if (snap.shieldsUsed >= 1) add("Неуязвимый")
                     if (snap.waveNumber >= 3) add("Штурмовик")
                     if (snap.phasePickups >= 2) add("Фантом")
+                    if (snap.ouroborosCount >= 1) add("∞ Уроборос")
                 }
                 val rawSummary = RunSummary(
                     mode = snap.mode,
@@ -397,6 +415,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     bestCombo = snap.bestCombo,
                     phasePickups = snap.phasePickups,
                     rotPickups = snap.rotPickups,
+                    ouroborosCount = snap.ouroborosCount,
                     waveReached = snap.waveNumber,
                     durationSec = snap.timeElapsedSec,
                     reason = event.reason,

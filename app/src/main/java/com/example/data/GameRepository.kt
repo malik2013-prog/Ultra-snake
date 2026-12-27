@@ -35,6 +35,7 @@ data class PlayerProgress(
     val bestComboOverall: Int = 0,
     val playedBoomerang: Boolean = false,
     val playedForge: Boolean = false,
+    val foundOuroboros: Boolean = false,
     val unlockedSkinIds: Set<String> = setOf("jade_royal"),
     val unlockedTrailIds: Set<String> = setOf("dew")
 ) {
@@ -96,6 +97,7 @@ class GameRepository(context: Context) {
             bestComboOverall = prefs.getInt(KEY_BEST_COMBO, 0),
             playedBoomerang = prefs.getBoolean(KEY_PLAYED_BOOM, false),
             playedForge = prefs.getBoolean(KEY_PLAYED_FORGE, false),
+            foundOuroboros = prefs.getBoolean(KEY_FOUND_OUROBOROS, false),
             unlockedSkinIds = unlockedSkins,
             unlockedTrailIds = unlockedTrails
         )
@@ -120,6 +122,7 @@ class GameRepository(context: Context) {
         val newBestCombo = maxOf(current.bestComboOverall, summary.bestCombo)
         val newPlayedBoom = current.playedBoomerang || summary.mode == GameMode.BOOMERANG
         val newPlayedForge = current.playedForge || summary.mode == GameMode.FORGE
+        val newFoundOuroboros = current.foundOuroboros || summary.ouroborosCount > 0
         val peakScore = maxOf(newBests.values.maxOrNull() ?: 0, summary.score)
 
         val newSkins = current.unlockedSkinIds.toMutableSet()
@@ -136,6 +139,7 @@ class GameRepository(context: Context) {
         tryUnlockSkin("moss_spirit", newPlayedBoom)
         tryUnlockSkin("magma_drake", newPlayedForge)
         tryUnlockSkin("lotus_prism", peakScore >= 1000 || newTotalNearMisses >= 5)
+        tryUnlockSkin("ouroboros_eternal", newFoundOuroboros)
 
         val newTrails = current.unlockedTrailIds.toMutableSet()
         val newlyUnlockedTrailTitles = mutableListOf<String>()
@@ -162,6 +166,7 @@ class GameRepository(context: Context) {
             .putInt(KEY_BEST_COMBO, newBestCombo)
             .putBoolean(KEY_PLAYED_BOOM, newPlayedBoom)
             .putBoolean(KEY_PLAYED_FORGE, newPlayedForge)
+            .putBoolean(KEY_FOUND_OUROBOROS, newFoundOuroboros)
             .putStringSet(KEY_UNLOCKED_SKINS, newSkins)
             .putStringSet(KEY_UNLOCKED_TRAILS, newTrails)
             .apply()
@@ -181,10 +186,26 @@ class GameRepository(context: Context) {
             bestComboOverall = newBestCombo,
             playedBoomerang = newPlayedBoom,
             playedForge = newPlayedForge,
+            foundOuroboros = newFoundOuroboros,
             unlockedSkinIds = newSkins,
             unlockedTrailIds = newTrails
         )
         return Triple(updated, newlyUnlockedSkinTitles, newlyUnlockedTrailTitles)
+    }
+
+    /** Immediately unlocks the secret Ouroboros skin from the title-screen easter egg. */
+    fun unlockOuroborosEasterEgg(current: PlayerProgress): Pair<PlayerProgress, Boolean> {
+        val newSkins = current.unlockedSkinIds.toMutableSet()
+        val newlyUnlocked = newSkins.add("ouroboros_eternal")
+        val updated = current.copy(
+            foundOuroboros = true,
+            unlockedSkinIds = newSkins
+        )
+        prefs.edit()
+            .putBoolean(KEY_FOUND_OUROBOROS, true)
+            .putStringSet(KEY_UNLOCKED_SKINS, newSkins)
+            .apply()
+        return updated to newlyUnlocked
     }
 
     fun loadGhost(mode: GameMode): List<GhostFrame> {
@@ -237,5 +258,6 @@ class GameRepository(context: Context) {
         private const val KEY_BEST_COMBO = "best_combo"
         private const val KEY_PLAYED_BOOM = "played_boom"
         private const val KEY_PLAYED_FORGE = "played_forge"
+        private const val KEY_FOUND_OUROBOROS = "found_ouroboros"
     }
 }
