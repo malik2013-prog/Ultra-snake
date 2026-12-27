@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Супер-Пупер Змейка</string>
+    <string name="cd_sound_toggle">Переключить звук</string>
+    <string name="cd_pause">Пауза</string>
+    <string name="cd_close">Закрыть</string>
+    <string name="cd_skins">Скины и шлейфы</string>
+    <string name="cd_settings">Настройки</string>
+    <string name="action_play">ИГРАТЬ</string>
+    <string name="action_resume">ПРОДОЛЖИТЬ</string>
+    <string name="action_restart">ЗАНОВО</string>
+    <string name="action_menu">В МЕНЮ</string>
+    <string name="label_score">СЧЁТ</string>
+    <string name="label_best">РЕКОРД</string>
+    <string name="label_combo">КОМБО</string>
+    <string name="label_length">ДЛИНА</string>
+    <string name="label_time">ВРЕМЯ</string>
+    <string name="label_dash">РЫВОК</string>
+    <string name="label_fever">FEVER</string>
+    <string name="label_paused">ПАУЗА</string>
+    <string name="label_gameover">ФИНИШ</string>
+    <string name="label_new_record">НОВЫЙ РЕКОРД</string>
+    <string name="hint_controls">Свайп — поворот • Двойной тап / 2 пальца — рывок • Свайп сверху вниз — пауза</string>
+</resources>

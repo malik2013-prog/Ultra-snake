@@ -1,0 +1,6 @@
+{
+  "name": "Супер-Пупер Змейка",
+  "description": "Стильная аркадная змейка с процедурными ассетами, синтезированным аудио, модулем ViewportFitter, чистым сенсорным управлением и четырьмя игровыми режимами.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
