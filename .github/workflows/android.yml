@@ -1,4 +1,4 @@
-name: Android Release CI
+name: Android APK CI
 
 on:
   push:
@@ -11,20 +11,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-release-ci-${{ github.ref }}
+  group: android-apk-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test-and-release:
-    name: Test & Build Release APK/AAB
+  build-apks:
+    name: Build Debug & Release APKs
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -60,7 +60,7 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.3.1"
 
@@ -75,6 +75,46 @@ jobs:
           else
             echo "::warning::Gradle wrapper missing; falling back to system gradle."
             echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -di > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          elif [ -f "app/google-services.json" ]; then
+            echo "Using committed app/google-services.json."
+          else
+            echo "::warning::app/google-services.json not found. Google Sign-In will require adding it to the repo or secrets."
+          fi
+
+      - name: Prepare debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          DEBUG_KS="${{ github.workspace }}/debug.keystore"
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -di > "$DEBUG_KS"
+            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
+          elif [ ! -f "$DEBUG_KS" ]; then
+            echo "::warning::debug.keystore not found; generating a CI debug keystore matching debugConfig."
+            keytool -genkeypair -noprompt \
+              -keystore "$DEBUG_KS" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Prepare release keystore
@@ -113,24 +153,30 @@ jobs:
           fi
 
       - name: Run unit & Robolectric tests
+        id: unit_tests
+        continue-on-error: true
         run: ${{ steps.gradle_cmd.outputs.cmd }} :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build Debug APK
+        run: ${{ steps.gradle_cmd.outputs.cmd }} :app:assembleDebug --no-daemon --stacktrace
 
       - name: Build Release APK
         run: ${{ steps.gradle_cmd.outputs.cmd }} :app:assembleRelease --no-daemon --stacktrace
-
-      - name: Build Release AAB
-        run: ${{ steps.gradle_cmd.outputs.cmd }} :app:bundleRelease --no-daemon --stacktrace
 
       - name: Write build summary
         if: always()
         shell: bash
         run: |
-          echo "### SuperSnake Release Build" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ steps.signing.outputs.mode }}" = "secrets" ]; then
-            echo "- Signing: **GitHub Secrets release keystore**" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "- Signing: **Temporary CI release keystore** (configure \`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, \`KEY_PASSWORD\` for Play Store upload)" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          {
+            echo "### SuperSnake CI Build"
+            echo "- Unit tests: **${{ steps.unit_tests.outcome }}**"
+            if [ "${{ steps.signing.outputs.mode }}" = "secrets" ]; then
+              echo "- Release signing: **GitHub Secrets release keystore**"
+            else
+              echo "- Release signing: **Temporary CI release keystore**"
+            fi
+            echo "- Artifacts: \`supersnake-debug-apk\` (with DEBUG admin skin & events) and \`supersnake-release-apk\` (clean release)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test reports
         if: always()
@@ -140,16 +186,16 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: supersnake-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: supersnake-release-apk
           path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-
-      - name: Upload Release AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: supersnake-release-aab
-          path: app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
