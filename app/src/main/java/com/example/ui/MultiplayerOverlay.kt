@@ -1,5 +1,8 @@
 package com.example.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -72,6 +75,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.assets.SnakeSkin
 import com.example.engine.GameMode
+import com.example.firebase.AdminDeviceManager
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.onGoogleSignInClicked
 import com.example.multiplayer.AdminEventType
@@ -255,11 +259,17 @@ fun MultiplayerLobbyOverlay(
     onRematch: () -> Unit,
     onDeleteRoom: (String) -> Unit,
     onTriggerAdminEvent: (AdminEventType) -> Unit,
+    onBindDevice: () -> Unit = {},
+    onUnbindDevice: () -> Unit = {},
     onSignOut: () -> Unit,
     onClose: () -> Unit
 ) {
     var joinCode by remember { mutableStateOf("") }
     var chosenMode by remember { mutableStateOf(selectedMode) }
+    val context = LocalContext.current
+    val deviceHash = remember(context) { AdminDeviceManager.currentDeviceHash(context) }
+    val shortDeviceId = remember(deviceHash) { AdminDeviceManager.shortFingerprint(deviceHash) }
+    var localBoundTrigger by remember { mutableStateOf(0) }
 
     Box(
         modifier = Modifier
@@ -357,6 +367,108 @@ fun MultiplayerLobbyOverlay(
                         MpStatBadge(Modifier.weight(1f), "ПОБЕДЫ", "${profile?.wins ?: 0}")
                         MpStatBadge(Modifier.weight(1f), "МАТЧИ", "${profile?.matchesPlayed ?: 0}")
                         MpStatBadge(Modifier.weight(1f), "РЕКОРД", "${profile?.bestMpScore ?: 0}")
+                    }
+
+                    // Device binding panel (DEBUG build) — pairs SHA-256 fingerprint with verified admin account
+                    if (BuildConfig.DEBUG) {
+                        val isBound = remember(localBoundTrigger, profile?.boundDeviceHash) {
+                            AdminDeviceManager.isCurrentDeviceBound(context, profile?.boundDeviceHash.orEmpty())
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = ForestSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isBound) JadeLight else AmberGold.copy(alpha = 0.65f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AdminPanelSettings,
+                                            contentDescription = null,
+                                            tint = if (isBound) JadeLight else AmberGlow,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = if (isBound) {
+                                                "УСТРОЙСТВО ПРИВЯЗАНО ($shortDeviceId)"
+                                            } else {
+                                                "АДМИН-УСТРОЙСТВО ($shortDeviceId)"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isBound) JadeLight else AmberGlow
+                                        )
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("device_hash", deviceHash))
+                                            }
+                                            .heightIn(min = 48.dp)
+                                            .testTag("copy_device_hash_button"),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = ForestDeep,
+                                        border = BorderStroke(1.dp, ForestOutline)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "КОПИР.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = IvoryMuted,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            if (isBound) {
+                                                onUnbindDevice()
+                                            } else {
+                                                onBindDevice()
+                                            }
+                                            localBoundTrigger++
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("bind_admin_device_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isBound) TerracottaCoral.copy(alpha = 0.25f) else AmberGold,
+                                            contentColor = if (isBound) IvoryText else ForestObsidian
+                                        )
+                                    ) {
+                                        Text(
+                                            text = if (isBound) "ОТВЯЗАТЬ УСТРОЙСТВО" else "ПРИВЯЗАТЬ ЭТО УСТРОЙСТВО",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))

@@ -78,6 +78,7 @@ jobs:
           fi
 
       - name: Prepare google-services.json
+        id: firebase_cfg
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -89,10 +90,14 @@ jobs:
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
             echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
-          elif [ -f "app/google-services.json" ]; then
-            echo "Using committed app/google-services.json."
+          fi
+
+          if [ -f "app/google-services.json" ] && grep -q "com.aistudio.supersnake.vkrpmz" app/google-services.json; then
+            echo "Using valid app/google-services.json for com.aistudio.supersnake.vkrpmz."
+            echo "status=ready" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::app/google-services.json not found. Google Sign-In will require adding it to the repo or secrets."
+            echo "::warning::app/google-services.json is missing or does not contain com.aistudio.supersnake.vkrpmz. Multiplayer Firebase will be disabled in this APK!"
+            echo "status=missing" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Prepare debug keystore
@@ -170,6 +175,11 @@ jobs:
           {
             echo "### SuperSnake CI Build"
             echo "- Unit tests: **${{ steps.unit_tests.outcome }}**"
+            if [ "${{ steps.firebase_cfg.outputs.status }}" = "ready" ]; then
+              echo "- Firebase (\`google-services.json\`): **READY** (online multiplayer enabled)"
+            else
+              echo "- Firebase (\`google-services.json\`): **MISSING** (add \`app/google-services.json\` to repo or set \`GOOGLE_SERVICES_JSON_BASE64\` secret)"
+            fi
             if [ "${{ steps.signing.outputs.mode }}" = "secrets" ]; then
               echo "- Release signing: **GitHub Secrets release keystore**"
             else

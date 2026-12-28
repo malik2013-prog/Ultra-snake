@@ -43,7 +43,9 @@ import com.example.assets.SnakeSkin
 import com.example.assets.TrailStyle
 import com.example.engine.Direction
 import com.example.engine.GameMode
+import com.example.firebase.AdminDeviceManager
 import com.example.firebase.authStateFlow
+import com.example.firebase.hasGoogleServicesConfig
 import com.example.firebase.safeFirebaseAuth
 import com.example.firebase.signOutGoogle
 import com.example.multiplayer.MultiplayerPlayer
@@ -407,9 +409,12 @@ fun GameScreen(viewModel: GameViewModel) {
                     }
                 }
                 if (showMultiplayer) {
+                    val hasCfg = remember(context) { hasGoogleServicesConfig(context) }
                     val unavailableMsg = when {
+                        firebaseAuth == null && !hasCfg ->
+                            "В этой сборке отсутствует app/google-services.json. Добавьте файл в репозиторий (или секрет GOOGLE_SERVICES_JSON_BASE64 в GitHub) и пересоберите APK."
                         firebaseAuth == null ->
-                            "Онлайн-мультиплеер недоступен: Firebase не инициализирован в этой сборке."
+                            "Онлайн-мультиплеер недоступен: Firebase не удалось инициализировать на этом устройстве."
                         firestoreDb == null ->
                             "Онлайн-мультиплеер недоступен: не удалось подключиться к базе Firestore."
                         else -> null
@@ -561,6 +566,14 @@ fun GameScreen(viewModel: GameViewModel) {
                             onRematch = { mpVm.requestRematch(uiState.settings.selectedSkinId) },
                             onDeleteRoom = mpVm::deleteRoom,
                             onTriggerAdminEvent = mpVm::triggerAdminEvent,
+                            onBindDevice = {
+                                val hash = AdminDeviceManager.bindCurrentDeviceLocally(context)
+                                mpVm.bindDeviceHash(hash)
+                            },
+                            onUnbindDevice = {
+                                AdminDeviceManager.unbindLocally(context)
+                                mpVm.bindDeviceHash("")
+                            },
                             onSignOut = {
                                 mpVm.leaveRoomView()
                                 mpRivals = emptyList()

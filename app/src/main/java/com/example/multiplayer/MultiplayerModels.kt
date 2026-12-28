@@ -43,6 +43,7 @@ data class UserProfile(
     val wins: Long = 0L,
     val matchesPlayed: Long = 0L,
     val bestMpScore: Long = 0L,
+    val boundDeviceHash: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

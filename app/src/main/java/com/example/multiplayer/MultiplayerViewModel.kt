@@ -262,6 +262,22 @@ class MultiplayerViewModel(
         }
     }
 
+    fun bindDeviceHash(deviceHash: String) {
+        viewModelScope.launch {
+            repository.bindDeviceHash(deviceHash)
+                .onSuccess {
+                    _statusMessage.value = if (deviceHash.isBlank()) {
+                        "Устройство отвязано"
+                    } else {
+                        "Устройство привязано к аккаунту"
+                    }
+                }
+                .onFailure { err ->
+                    _errorMessage.value = err.message ?: "Не удалось сохранить привязку устройства"
+                }
+        }
+    }
+
     fun deleteRoom(code: String) {
         viewModelScope.launch {
             repository.deleteRoom(code).onSuccess {

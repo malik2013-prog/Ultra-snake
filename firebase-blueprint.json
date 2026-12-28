@@ -25,6 +25,10 @@
           "type": "integer",
           "description": "Highest multiplayer match score."
         },
+        "boundDeviceHash": {
+          "type": "string",
+          "description": "Optional salted SHA-256 hex digest of the owner's bound device ID (client UX hint only; admin writes stay verified server-side)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

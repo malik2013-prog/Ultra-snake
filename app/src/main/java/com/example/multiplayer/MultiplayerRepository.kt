@@ -175,6 +175,32 @@ class MultiplayerRepository(
         }
     }
 
+    suspend fun bindDeviceHash(deviceHash: String): Result<Unit> {
+        var docPath = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val normalized = deviceHash.trim().lowercase()
+            require(normalized.isEmpty() || normalized.matches(Regex("^[a-f0-9]{64}$"))) {
+                "Некорректный формат SHA-256 ключа устройства"
+            }
+            docPath = "users/$uid"
+            db.collection("users").document(uid)
+                .update(
+                    mapOf(
+                        "boundDeviceHash" to normalized,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     fun observeMyProfile(uid: String): Flow<UserProfile?> = flow {
         val path = "users/$uid"
         emitAll(

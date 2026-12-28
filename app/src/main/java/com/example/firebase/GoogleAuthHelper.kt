@@ -53,6 +53,12 @@ fun safeFirebaseAuth(context: Context): FirebaseAuth? {
         .getOrNull()
 }
 
+/** Checks if the APK was built with app/google-services.json resources. */
+fun hasGoogleServicesConfig(context: Context): Boolean {
+    val resId = context.resources.getIdentifier("google_app_id", "string", context.packageName)
+    return resId != 0 && runCatching { context.getString(resId) }.getOrNull().orEmpty().isNotBlank()
+}
+
 /** Reactive Flow over FirebaseAuth user state. */
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     val listener = FirebaseAuth.AuthStateListener { auth ->

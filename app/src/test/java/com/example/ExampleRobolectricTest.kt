@@ -34,4 +34,17 @@ class ExampleRobolectricTest {
         // Must return either a valid FirebaseAuth or null without throwing IllegalStateException
         com.example.firebase.safeFirebaseAuth(context)
     }
+
+    @Test
+    fun adminDeviceHashMatchesExpectedFormat() {
+        val hash = com.example.firebase.AdminDeviceManager.computeSaltedHash(
+            packageName = "com.aistudio.supersnake.vkrpmz",
+            androidId = "deadbeef12345678"
+        )
+        assertEquals(64, hash.length)
+        assertEquals(
+            "${hash.take(4).uppercase()}…${hash.takeLast(4).uppercase()}",
+            com.example.firebase.AdminDeviceManager.shortFingerprint(hash)
+        )
+    }
 }

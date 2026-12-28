@@ -35,6 +35,7 @@ service cloud.firestore {
              data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
              data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 1000000 &&
              data.bestMpScore is int && data.bestMpScore >= 0 && data.bestMpScore <= 100000000 &&
+             (!('boundDeviceHash' in data) || (data.boundDeviceHash is string && data.boundDeviceHash.matches('^[a-f0-9]{0,64}$'))) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -98,7 +99,7 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'boundDeviceHash', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() &&
@@ -107,7 +108,7 @@ service cloud.firestore {
                        isValidUserProfile(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'boundDeviceHash', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
