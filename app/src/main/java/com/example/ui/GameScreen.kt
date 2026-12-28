@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,36 +28,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.R
 import com.example.assets.AssetPack
 import com.example.assets.SnakeSkin
 import com.example.assets.TrailStyle
 import com.example.engine.Direction
-import com.example.engine.GameMode
-import com.example.firebase.AdminDeviceManager
-import com.example.firebase.authStateFlow
-import com.example.firebase.hasGoogleServicesConfig
-import com.example.firebase.safeFirebaseAuth
-import com.example.firebase.signOutGoogle
-import com.example.multiplayer.MultiplayerPlayer
-import com.example.multiplayer.MultiplayerRepository
-import com.example.multiplayer.MultiplayerViewModel
-import com.example.multiplayer.RoomStatus
 import com.example.viewport.InsetsPx
 import com.example.viewport.ViewportFitter
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -74,15 +54,7 @@ fun GameScreen(viewModel: GameViewModel) {
     val scope = rememberCoroutineScope()
 
     val assetPack = remember(context) { AssetPack(context.applicationContext) }
-
-    // Safe Firebase Auth lookup — never crashes single-player launch if FirebaseApp is missing/uninitialized
-    val firebaseAuth = remember(context) { safeFirebaseAuth(context.applicationContext) }
-    val authFlow = remember(firebaseAuth) { firebaseAuth?.authStateFlow() ?: flowOf<FirebaseUser?>(null) }
-    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
-
     var showMultiplayer by remember { mutableStateOf(false) }
-    var mpRivals by remember { mutableStateOf<List<MultiplayerPlayer>>(emptyList()) }
-    var matchFinishReported by remember { mutableStateOf(false) }
 
     // Lifecycle audio/auto-pause binding
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -220,7 +192,7 @@ fun GameScreen(viewModel: GameViewModel) {
             trail = trail,
             gestureVisual = gestureVisual.copy(dashEnergy = uiState.snapshot.dashEnergy),
             showGhost = uiState.settings.showGhost,
-            rivalPlayers = if (uiState.isMultiplayerMatch) mpRivals else emptyList(),
+            rivalPlayers = emptyList(),
             festiveMode = uiState.settings.festiveMode,
             modifier = Modifier
                 .fillMaxSize()
@@ -389,218 +361,9 @@ fun GameScreen(viewModel: GameViewModel) {
             }
         }
 
-        // Auth-gated Firebase Google-account Multiplayer overlay & live match sync
-        if (showMultiplayer || uiState.isMultiplayerMatch) {
-            val signedInUser = currentUser
-            val firestoreDb = remember(firebaseAuth) {
-                if (firebaseAuth == null) null
-                else runCatching {
-                    FirebaseFirestore.getInstance(
-                        context.applicationContext.getString(R.string.firestore_database_id)
-                    )
-                }.getOrNull()
-            }
-            val credentialManager = remember(context) {
-                runCatching { CredentialManager.create(context) }.getOrNull()
-            }
-
-            if (firebaseAuth == null || firestoreDb == null || signedInUser == null) {
-                LaunchedEffect(firebaseAuth, firestoreDb, signedInUser) {
-                    mpRivals = emptyList()
-                    if (uiState.isMultiplayerMatch) {
-                        viewModel.returnToTitle()
-                    }
-                }
-                if (showMultiplayer) {
-                    val hasCfg = remember(context) { hasGoogleServicesConfig(context) }
-                    val unavailableMsg = when {
-                        firebaseAuth == null && !hasCfg ->
-                            "В этой сборке отсутствует app/google-services.json. Добавьте файл в репозиторий (или секрет GOOGLE_SERVICES_JSON_BASE64 в GitHub) и пересоберите APK."
-                        firebaseAuth == null ->
-                            "Онлайн-мультиплеер недоступен: Firebase не удалось инициализировать на этом устройстве."
-                        firestoreDb == null ->
-                            "Онлайн-мультиплеер недоступен: не удалось подключиться к базе Firestore."
-                        else -> null
-                    }
-                    MultiplayerAuthScreen(
-                        onAuthSuccess = {},
-                        onDismiss = { showMultiplayer = false },
-                        isFirebaseAvailable = firebaseAuth != null && firestoreDb != null,
-                        unavailableMessage = unavailableMsg
-                    )
-                }
-            } else {
-                key(signedInUser.uid) {
-                    val uid = signedInUser.uid
-                    val displayName = signedInUser.displayName?.takeIf { it.isNotBlank() } ?: "Игрок"
-                    val mpVm: MultiplayerViewModel = viewModel(
-                        key = uid,
-                        factory = viewModelFactory {
-                            initializer {
-                                MultiplayerViewModel(
-                                    repository = MultiplayerRepository(firestoreDb, firebaseAuth),
-                                    currentUserId = uid,
-                                    initialDisplayName = displayName
-                                )
-                            }
-                        }
-                    )
-
-                    val profileState by mpVm.profileState.collectAsStateWithLifecycle()
-                    val roomsState by mpVm.myRoomsState.collectAsStateWithLifecycle()
-                    val activeRoom by mpVm.activeRoom.collectAsStateWithLifecycle()
-                    val isBusy by mpVm.isBusy.collectAsStateWithLifecycle()
-                    val statusMessage by mpVm.statusMessage.collectAsStateWithLifecycle()
-                    val errorMessage by mpVm.errorMessage.collectAsStateWithLifecycle()
-                    val pendingAdminEvent by mpVm.pendingAdminEvent.collectAsStateWithLifecycle()
-
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            mpRivals = emptyList()
-                        }
-                    }
-
-                    // Sync rival markers into GameCanvas
-                    LaunchedEffect(activeRoom, uid, uiState.isMultiplayerMatch) {
-                        mpRivals = if (uiState.isMultiplayerMatch) {
-                            activeRoom?.sortedPlayers?.filter { it.uid != uid }.orEmpty()
-                        } else {
-                            emptyList()
-                        }
-                    }
-
-                    // Auto-start local game when host launches room match
-                    LaunchedEffect(activeRoom?.status, activeRoom?.mode, showMultiplayer, uiState.isMultiplayerMatch) {
-                        val room = activeRoom
-                        if (room != null &&
-                            room.status == RoomStatus.PLAYING &&
-                            showMultiplayer &&
-                            !uiState.isMultiplayerMatch
-                        ) {
-                            matchFinishReported = false
-                            viewModel.startMultiplayerRun(GameMode.byId(room.mode))
-                            showMultiplayer = false
-                        }
-                    }
-
-                    // Broadcast live DEBUG-only admin events into active gameplay
-                    LaunchedEffect(pendingAdminEvent, uiState.isMultiplayerMatch, uiState.phase) {
-                        val pending = pendingAdminEvent ?: return@LaunchedEffect
-                        if (uiState.isMultiplayerMatch && uiState.phase == ScreenPhase.PLAYING) {
-                            viewModel.applyMultiplayerAdminEvent(pending.second.name, pending.second.titleRu)
-                            mpVm.consumePendingAdminEvent(pending.first)
-                        }
-                    }
-
-                    // Periodic player state sync during active multiplayer run
-                    LaunchedEffect(uiState.isMultiplayerMatch, uiState.phase, activeRoom?.roomCode) {
-                        if (uiState.isMultiplayerMatch &&
-                            uiState.phase == ScreenPhase.PLAYING &&
-                            activeRoom != null
-                        ) {
-                            matchFinishReported = false
-                            while (isActive) {
-                                val s = viewModel.uiState.value
-                                val head = s.snapshot.body.firstOrNull()
-                                mpVm.syncMyMatchState(
-                                    score = s.snapshot.score,
-                                    length = s.snapshot.body.size.coerceAtLeast(1),
-                                    alive = !s.snapshot.isGameOver,
-                                    headX = head?.x ?: 0,
-                                    headY = head?.y ?: 0,
-                                    dir = s.snapshot.direction.name,
-                                    skinId = s.settings.selectedSkinId
-                                )
-                                delay(450L)
-                            }
-                        }
-                    }
-
-                    // Report final score & winner when local player finishes a multiplayer run
-                    LaunchedEffect(uiState.isMultiplayerMatch, uiState.phase, activeRoom?.roomCode) {
-                        val room = activeRoom
-                        if (uiState.isMultiplayerMatch &&
-                            uiState.phase == ScreenPhase.GAME_OVER &&
-                            room != null &&
-                            !matchFinishReported
-                        ) {
-                            matchFinishReported = true
-                            val s = viewModel.uiState.value
-                            val head = s.snapshot.body.firstOrNull()
-                            val myScore = s.snapshot.score
-                            mpVm.syncMyMatchState(
-                                score = myScore,
-                                length = s.snapshot.body.size.coerceAtLeast(1),
-                                alive = false,
-                                headX = head?.x ?: 0,
-                                headY = head?.y ?: 0,
-                                dir = s.snapshot.direction.name,
-                                skinId = s.settings.selectedSkinId
-                            )
-                            val topRival = room.players.values
-                                .filter { it.uid != uid }
-                                .maxByOrNull { it.score }
-                            val winnerUid = if (topRival != null && topRival.score > myScore.toLong()) {
-                                topRival.uid
-                            } else {
-                                uid
-                            }
-                            mpVm.finishMatch(winnerUid, myScore)
-                        }
-                    }
-
-                    if (showMultiplayer) {
-                        MultiplayerLobbyOverlay(
-                            currentUserId = uid,
-                            userDisplayName = displayName,
-                            selectedMode = uiState.settings.selectedMode,
-                            selectedSkinId = uiState.settings.selectedSkinId,
-                            profileState = profileState,
-                            roomsState = roomsState,
-                            activeRoom = activeRoom,
-                            isBusy = isBusy,
-                            statusMessage = statusMessage,
-                            errorMessage = errorMessage,
-                            onCreateRoom = { mode -> mpVm.createRoom(mode, uiState.settings.selectedSkinId) },
-                            onJoinRoom = { code -> mpVm.joinRoom(code, uiState.settings.selectedSkinId) },
-                            onOpenRoom = mpVm::attachToRoom,
-                            onLeaveRoom = mpVm::leaveRoomView,
-                            onStartMatch = mpVm::startMatch,
-                            onRematch = { mpVm.requestRematch(uiState.settings.selectedSkinId) },
-                            onDeleteRoom = mpVm::deleteRoom,
-                            onTriggerAdminEvent = mpVm::triggerAdminEvent,
-                            onBindDevice = {
-                                val hash = AdminDeviceManager.bindCurrentDeviceLocally(context)
-                                mpVm.bindDeviceHash(hash)
-                            },
-                            onUnbindDevice = {
-                                AdminDeviceManager.unbindLocally(context)
-                                mpVm.bindDeviceHash("")
-                            },
-                            onSignOut = {
-                                mpVm.leaveRoomView()
-                                mpRivals = emptyList()
-                                signOutGoogle(credentialManager, scope, firebaseAuth) {
-                                    if (uiState.isMultiplayerMatch) viewModel.returnToTitle()
-                                }
-                            },
-                            onClose = { showMultiplayer = false }
-                        )
-                    } else {
-                        val currentRoom = activeRoom
-                        if (uiState.isMultiplayerMatch &&
-                            uiState.phase == ScreenPhase.PLAYING &&
-                            currentRoom != null
-                        ) {
-                            MultiplayerInGameHud(
-                                room = currentRoom,
-                                currentUserId = uid,
-                                onTriggerAdminEvent = mpVm::triggerAdminEvent
-                            )
-                        }
-                    }
-                }
-            }
+        // Multiplayer placeholder ("СКОРО") — clean UX with no missing-config errors
+        if (showMultiplayer) {
+            MultiplayerComingSoonDialog(onDismiss = { showMultiplayer = false })
         }
 
         // Modal sheets

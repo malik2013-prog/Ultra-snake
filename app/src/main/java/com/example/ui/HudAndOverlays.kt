@@ -171,22 +171,36 @@ fun TitleOverlay(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(
-                    onClick = onOpenMultiplayer,
-                    modifier = Modifier.testTag("open_multiplayer_button")
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = ForestDeep.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, JadePrimary)
+                Box(contentAlignment = Alignment.TopEnd) {
+                    IconButton(
+                        onClick = onOpenMultiplayer,
+                        modifier = Modifier.testTag("open_multiplayer_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Groups,
-                            contentDescription = stringResource(R.string.cd_multiplayer),
-                            tint = JadeLight,
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .size(20.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = ForestDeep.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, JadePrimary)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Groups,
+                                contentDescription = stringResource(R.string.cd_multiplayer),
+                                tint = JadeLight,
+                                modifier = Modifier
+                                    .padding(8.dp)
+                                    .size(20.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = AmberGold,
+                        border = BorderStroke(1.dp, ForestObsidian)
+                    ) {
+                        Text(
+                            text = "СКОРО",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 9.sp),
+                            color = ForestObsidian,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
                 }
@@ -1006,5 +1020,85 @@ private fun computeNewYearBadgeText(): String {
     return when {
         days <= 0 -> "ДО $targetYear: $hours ч • САЛЮТ"
         else -> "ДО НГ $targetYear: ${days}д ${hours}ч • САЛЮТ"
+    }
+}
+
+@Composable
+fun MultiplayerComingSoonDialog(onDismiss: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScrimDark)
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp)
+                .clickable(enabled = false) {},
+            shape = RoundedCornerShape(28.dp),
+            color = ForestDeep,
+            border = BorderStroke(1.5.dp, AmberGold.copy(alpha = 0.75f))
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = AmberGold.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.65f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = null,
+                        tint = AmberGlow,
+                        modifier = Modifier
+                            .padding(14.dp)
+                            .size(32.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = AmberGold.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, AmberGold)
+                ) {
+                    Text(
+                        text = "СКОРО",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AmberGlow,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = "МУЛЬТИПЛЕЕР",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = IvoryText
+                )
+                Text(
+                    text = "Онлайн-режим появится в одном из следующих обновлений. А пока мы добавляем новые карты, скины, музыку и праздничные события!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = IvoryMuted,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("multiplayer_soon_close_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = JadePrimary,
+                        contentColor = ForestObsidian
+                    )
+                ) {
+                    Text("ПОНЯТНО", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
     }
 }
