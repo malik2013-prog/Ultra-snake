@@ -1,0 +1,213 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'malikumarov987@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 1000000 &&
+             data.bestMpScore is int && data.bestMpScore >= 0 && data.bestMpScore <= 100000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoomMode(mode) {
+      return mode in ['classic', 'time_attack', 'maze', 'boomerang', 'forge', 'night_hunt', 'citadel_arena', 'wave_rush'];
+    }
+
+    function isValidRoomStatus(status) {
+      return status in ['WAITING', 'PLAYING', 'FINISHED'];
+    }
+
+    function isValidAdminEventType(eventType) {
+      return eventType in ['NONE', 'GOLDEN_RAIN', 'FEVER_SURGE', 'CHRONO_FREEZE', 'SHIELD_BLESS', 'SPEED_STORM', 'OUROBOROS_RING'];
+    }
+
+    function isValidRoom(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.roomCode.matches('^[A-Z0-9_\\-]+$') &&
+             isValidRoomMode(data.mode) &&
+             isValidRoomStatus(data.status) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 &&
+             data.memberUids[0] is string &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 4 &&
+             data.players is map && data.players.size() >= 1 && data.players.size() <= 4 &&
+             isValidAdminEventType(data.activeEventType) &&
+             data.activeEventSeq is int && data.activeEventSeq >= 0 && data.activeEventSeq <= 1000000 &&
+             data.activeEventLabel is string && data.activeEventLabel.size() <= 64 &&
+             data.activeEventBy is string && data.activeEventBy.size() <= 40 &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isRoomMember(data) {
+      return isSignedIn() && request.auth.uid in data.memberUids;
+    }
+
+    function isValidPlayerEntry(entry) {
+      return entry is map &&
+             entry.keys().hasAll(['displayName', 'score', 'length', 'alive', 'headX', 'headY', 'dir', 'skinId', 'ready']) &&
+             entry.keys().hasOnly(['displayName', 'score', 'length', 'alive', 'headX', 'headY', 'dir', 'skinId', 'ready']) &&
+             entry.displayName is string && entry.displayName.size() >= 1 && entry.displayName.size() <= 40 &&
+             entry.score is int && entry.score >= 0 && entry.score <= 10000000 &&
+             entry.length is int && entry.length >= 1 && entry.length <= 1000 &&
+             entry.alive is bool &&
+             entry.headX is int && entry.headX >= 0 && entry.headX <= 64 &&
+             entry.headY is int && entry.headY >= 0 && entry.headY <= 64 &&
+             entry.dir in ['UP', 'DOWN', 'LEFT', 'RIGHT'] &&
+             entry.skinId is string && entry.skinId.size() >= 1 && entry.skinId.size() <= 40 &&
+             entry.ready is bool;
+    }
+
+    // Owner-isolated user profiles
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wins', 'matchesPlayed', 'bestMpScore', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Trusted admin records (read-only from client SDK; managed in Firebase Console)
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Multiplayer match rooms
+    match /rooms/{roomId} {
+      // Any signed-in player may look up a room by its exact room code to join
+      allow get: if isSignedIn() && isValidId(roomId);
+      // List queries MUST filter by memberUids containing request.auth.uid
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().keys().hasAll([
+                         'hostId', 'roomCode', 'mode', 'status', 'memberUids', 'maxPlayers',
+                         'players', 'activeEventType', 'activeEventSeq', 'activeEventLabel',
+                         'activeEventBy', 'winnerUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostId', 'roomCode', 'mode', 'status', 'memberUids', 'maxPlayers',
+                         'players', 'activeEventType', 'activeEventSeq', 'activeEventLabel',
+                         'activeEventBy', 'winnerUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoom(incoming()) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().roomCode == roomId &&
+                       incoming().status == 'WAITING' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().players.keys().hasOnly([request.auth.uid]) &&
+                       isValidPlayerEntry(incoming().players[request.auth.uid]) &&
+                       incoming().activeEventType == 'NONE' &&
+                       incoming().activeEventSeq == 0 &&
+                       incoming().winnerUid == '';
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Verified Admin triggers a live multiplayer event (or updates room state)
+                         (
+                           isAdmin() &&
+                           incoming().activeEventSeq > existing().activeEventSeq &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'activeEventType', 'activeEventSeq', 'activeEventLabel', 'activeEventBy', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Join waiting room (adds strictly self to memberUids & players map)
+                         (
+                           existing().status == 'WAITING' &&
+                           !(request.auth.uid in existing().memberUids) &&
+                           existing().memberUids.size() < existing().maxPlayers &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().players.diff(existing().players).affectedKeys().hasOnly([request.auth.uid]) &&
+                           isValidPlayerEntry(incoming().players[request.auth.uid]) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'players', 'updatedAt'])
+                         ) ||
+                         // Action 3: Room member updates strictly their own player entry
+                         (
+                           isRoomMember(existing()) &&
+                           existing().status != 'FINISHED' &&
+                           incoming().players.diff(existing().players).affectedKeys().hasOnly([request.auth.uid]) &&
+                           isValidPlayerEntry(incoming().players[request.auth.uid]) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['players', 'updatedAt'])
+                         ) ||
+                         // Action 4: Host starts match (WAITING -> PLAYING)
+                         (
+                           request.auth.uid == existing().hostId &&
+                           existing().status == 'WAITING' &&
+                           incoming().status == 'PLAYING' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         // Action 5: Host finishes match (PLAYING -> FINISHED) with winnerUid
+                         (
+                           request.auth.uid == existing().hostId &&
+                           existing().status == 'PLAYING' &&
+                           incoming().status == 'FINISHED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerUid', 'updatedAt'])
+                         ) ||
+                         // Action 6: Host resets finished match back to WAITING for rematch
+                         (
+                           request.auth.uid == existing().hostId &&
+                           existing().status == 'FINISHED' &&
+                           incoming().status == 'WAITING' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerUid', 'activeEventType', 'activeEventLabel', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (request.auth.uid == existing().hostId || isAdmin());
+    }
+  }
+}

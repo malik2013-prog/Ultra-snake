@@ -7,6 +7,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
+import com.example.BuildConfig
+import com.example.assets.SnakeSkin
 import com.example.audio.ProceduralAudioEngine
 import com.example.data.GameRepository
 import com.example.data.PlayerProgress
@@ -38,6 +40,7 @@ data class GameUiState(
     val runSummary: RunSummary? = null,
     val showSkinsSheet: Boolean = false,
     val showSettingsSheet: Boolean = false,
+    val isMultiplayerMatch: Boolean = false,
     val fpsEstimate: Int = 60
 )
 
@@ -142,9 +145,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 runSummary = null,
                 showSkinsSheet = false,
                 showSettingsSheet = false,
+                isMultiplayerMatch = false,
                 snapshot = engine.currentSnapshot
             )
         }
+    }
+
+    fun startMultiplayerRun(mode: GameMode) {
+        audio.playUiTap()
+        vibrateComboAccent()
+        engine.startGame(mode, emptyList())
+        _uiState.update {
+            it.copy(
+                phase = ScreenPhase.PLAYING,
+                runSummary = null,
+                showSkinsSheet = false,
+                showSettingsSheet = false,
+                isMultiplayerMatch = true,
+                snapshot = engine.currentSnapshot
+            )
+        }
+    }
+
+    fun applyMultiplayerAdminEvent(eventType: String, label: String) {
+        engine.applyAdminEvent(eventType, label)
+        _uiState.update { it.copy(snapshot = engine.currentSnapshot) }
     }
 
     fun pauseRun() {
@@ -179,6 +204,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 runSummary = null,
                 showSkinsSheet = false,
                 showSettingsSheet = false,
+                isMultiplayerMatch = false,
                 snapshot = engine.currentSnapshot
             )
         }
@@ -234,10 +260,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectSkin(skinId: String) {
-        if (skinId !in _uiState.value.progress.unlockedSkinIds) return
+        val skin = SnakeSkin.byId(skinId)
+        if (skin.isDebugOnly && !BuildConfig.DEBUG) return
+        val allowed = skinId in _uiState.value.progress.unlockedSkinIds || (skin.isDebugOnly && BuildConfig.DEBUG)
+        if (!allowed) return
         audio.playUiTap()
         vibrateMicroTick()
-        applySettings(_uiState.value.settings.copy(selectedSkinId = skinId))
+        applySettings(_uiState.value.settings.copy(selectedSkinId = skin.id))
     }
 
     fun selectTrail(trailId: String) {

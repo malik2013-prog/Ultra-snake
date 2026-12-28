@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.example.BuildConfig
 import com.example.assets.AssetKey
 import com.example.assets.AssetPack
 import com.example.assets.BiomeId
@@ -28,6 +29,7 @@ import com.example.assets.ScalePattern
 import com.example.assets.SnakeSkin
 import com.example.assets.TrailShape
 import com.example.assets.TrailStyle
+import com.example.multiplayer.MultiplayerPlayer
 import com.example.engine.Cell
 import com.example.engine.Direction
 import com.example.engine.FoodItem
@@ -67,6 +69,7 @@ fun GameCanvas(
     trail: TrailStyle,
     gestureVisual: GestureVisualState,
     showGhost: Boolean,
+    rivalPlayers: List<MultiplayerPlayer> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     // Ensure resolution-exact cached bitmaps exist (zero allocation per frame)
@@ -227,6 +230,11 @@ fun GameCanvas(
             // 11. Living Snake (interpolated 60/120 FPS body, scales, gulp, eye tracking, tongue)
             if (snapshot.body.isNotEmpty()) {
                 drawSnake(snapshot, viewport, skin, trail, t)
+            }
+
+            // 11b. Remote multiplayer rivals (ghost head markers & score tags)
+            if (rivalPlayers.isNotEmpty()) {
+                drawMultiplayerRivals(rivalPlayers, viewport, t, floatingTextPaint)
             }
 
             // 12. Particles, Shards & Shockwaves
@@ -728,6 +736,29 @@ private fun DrawScope.drawSnake(
             drawCircle(Color(0xFFFFE169), radius = tile * 0.10f, center = Offset(nodeX, nodeY))
         }
     }
+    if (BuildConfig.DEBUG && skin.isDebugOnly) {
+        val ar = tile * (0.82f + 0.05f * sin(t * 9f))
+        rotate(degrees = -(t * 60f) % 360f, pivot = head) {
+            val hex = Path()
+            for (k in 0 until 6) {
+                val a = k * (PI / 3.0)
+                val px = head.x + cos(a).toFloat() * ar
+                val py = head.y + sin(a).toFloat() * ar
+                if (k == 0) hex.moveTo(px, py) else hex.lineTo(px, py)
+            }
+            hex.close()
+            drawPath(
+                path = hex,
+                color = Color(0xFFD93848).copy(alpha = 0.78f),
+                style = Stroke(width = (tile * 0.075f).coerceAtLeast(1.8f))
+            )
+            drawPath(
+                path = hex,
+                color = Color(0xFFF2C14E).copy(alpha = 0.5f),
+                style = Stroke(width = (tile * 0.03f).coerceAtLeast(1f))
+            )
+        }
+    }
     if (snapshot.hasShield) {
         val sr = tile * (0.70f + 0.04f * sin(t * 8f))
         drawCircle(
@@ -853,6 +884,21 @@ private fun DrawScope.drawScaleOrnament(
                 radius = r * 0.18f,
                 center = Offset(center.x + ringR * 0.92f, center.y)
             )
+        }
+        ScalePattern.ADMIN_CROWN -> {
+            // Crimson-framed imperial gold crown chevron ornament (DEBUG build only)
+            val crown = Path().apply {
+                moveTo(center.x - r * 0.45f, center.y + r * 0.35f)
+                lineTo(center.x - r * 0.52f, center.y - r * 0.30f)
+                lineTo(center.x - r * 0.16f, center.y - r * 0.02f)
+                lineTo(center.x, center.y - r * 0.48f)
+                lineTo(center.x + r * 0.16f, center.y - r * 0.02f)
+                lineTo(center.x + r * 0.52f, center.y - r * 0.30f)
+                lineTo(center.x + r * 0.45f, center.y + r * 0.35f)
+                close()
+            }
+            drawPath(crown, ornamentColor)
+            drawPath(crown, Color(0xFFD93848).copy(alpha = 0.85f * alpha), style = Stroke(width = (r * 0.11f).coerceAtLeast(1f)))
         }
     }
 }
@@ -1345,3 +1391,59 @@ private fun DrawScope.drawLanternOverlay(snapshot: GameSnapshot, viewport: Viewp
     )
 }
 
+private fun DrawScope.drawMultiplayerRivals(
+    rivals: List<MultiplayerPlayer>,
+    viewport: ViewportSpec,
+    t: Float,
+    paint: android.graphics.Paint
+) {
+    val tile = viewport.tileSizePx
+    val maxCol = (viewport.gridCols - 1).coerceAtLeast(0).toFloat()
+    val maxRow = (viewport.gridRows - 1).coerceAtLeast(0).toFloat()
+    val prevSize = paint.textSize
+    val prevColor = paint.color
+
+    rivals.forEachIndexed { idx, rival ->
+        val cx = rival.headX.toFloat().coerceIn(0f, maxCol) + 0.5f
+        val cy = rival.headY.toFloat().coerceIn(0f, maxRow) + 0.5f
+        val pt = viewport.worldToScreen(cx, cy)
+        val center = Offset(pt.x, pt.y)
+        val rivalSkin = SnakeSkin.byId(rival.skinId)
+        val baseAlpha = if (rival.alive) 0.72f else 0.25f
+        val pulse = 1f + sin(t * 5.2f + idx * 1.4f) * 0.14f
+
+        // Outer translucent pulse ring
+        drawCircle(
+            color = rivalSkin.bodyPrimary.copy(alpha = 0.26f * baseAlpha),
+            radius = tile * 0.58f * pulse,
+            center = center
+        )
+        drawCircle(
+            color = rivalSkin.bodySecondary.copy(alpha = 0.85f * baseAlpha),
+            radius = tile * 0.36f,
+            center = center,
+            style = Stroke(width = (tile * 0.08f).coerceAtLeast(1.6f))
+        )
+        // Core head dot
+        drawCircle(
+            color = rivalSkin.bodyPrimary.copy(alpha = 0.90f * baseAlpha),
+            radius = tile * 0.24f,
+            center = center
+        )
+
+        // Compact rival name + score tag floating above marker
+        val shortName = rival.displayName.trim().ifBlank { "Игрок" }.take(8)
+        val label = if (rival.alive) "$shortName · ${rival.score}" else "$shortName ✕"
+        paint.textSize = (tile * 0.36f).coerceIn(14f, 28f)
+        paint.color = android.graphics.Color.argb(
+            (baseAlpha * 255f).toInt().coerceIn(40, 255),
+            244,
+            240,
+            228
+        )
+        drawContext.canvas.nativeCanvas.drawText(label, center.x, center.y - tile * 0.52f, paint)
+    }
+
+    paint.textSize = prevSize
+    paint.color = prevColor
+}

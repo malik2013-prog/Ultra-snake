@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.assets.SnakeSkin
 import com.example.assets.TrailStyle
@@ -118,8 +119,8 @@ fun SkinsSheet(
                             modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                         )
                     }
-                    items(SnakeSkin.ALL) { skin ->
-                        val unlocked = skin.id in progress.unlockedSkinIds
+                    items(SnakeSkin.availableSkins()) { skin ->
+                        val unlocked = skin.id in progress.unlockedSkinIds || (skin.isDebugOnly && BuildConfig.DEBUG)
                         val selected = skin.id == selectedSkinId
                         SkinRowCard(
                             skin = skin,
@@ -222,11 +223,30 @@ private fun SkinRowCard(
 
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = skin.titleRu,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (unlocked) IvoryText else IvoryMuted
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = skin.titleRu,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (unlocked) IvoryText else IvoryMuted
+                    )
+                    if (skin.isDebugOnly) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFD93848).copy(alpha = 0.24f),
+                            border = BorderStroke(1.dp, Color(0xFFD93848))
+                        ) {
+                            Text(
+                                text = "ADMIN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFFD864),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (unlocked) "Открыто" else skin.unlockHintRu,
                     style = MaterialTheme.typography.bodyMedium,

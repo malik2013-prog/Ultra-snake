@@ -1,6 +1,7 @@
 package com.example.assets
 
 import androidx.compose.ui.graphics.Color
+import com.example.BuildConfig
 
 enum class AssetKey(val suggestedDrawableName: String) {
     TILE_EVEN("tile_even"),
@@ -34,7 +35,8 @@ enum class ScalePattern {
     RUNIC,
     MOLTEN,
     LOTUS,
-    OUROBOROS
+    OUROBOROS,
+    ADMIN_CROWN
 }
 
 enum class BiomeId(
@@ -176,7 +178,8 @@ data class SnakeSkin(
     val eyeIris: Color,
     val tongueColor: Color,
     val headHighlight: Color,
-    val pattern: ScalePattern
+    val pattern: ScalePattern,
+    val isDebugOnly: Boolean = false
 ) {
     companion object {
         val ALL = listOf(
@@ -296,10 +299,32 @@ data class SnakeSkin(
                 tongueColor = Color(0xFFFFD873),
                 headHighlight = Color(0xFFFFECA6),
                 pattern = ScalePattern.OUROBOROS
+            ),
+            SnakeSkin(
+                id = "admin_debug_architect",
+                titleRu = "Архитектор DEBUG",
+                unlockHintRu = "Эксклюзив для debug-сборки",
+                bodyPrimary = Color(0xFF1D2228),
+                bodySecondary = Color(0xFFF2C14E),
+                bellyColor = Color(0xFF3E181E),
+                outlineColor = Color(0xFFD93848),
+                eyeIris = Color(0xFFFFD864),
+                tongueColor = Color(0xFFFF4F5E),
+                headHighlight = Color(0xFFF4F0E4),
+                pattern = ScalePattern.ADMIN_CROWN,
+                isDebugOnly = true
             )
         )
 
-        fun byId(id: String): SnakeSkin = ALL.firstOrNull { it.id == id } ?: ALL.first()
+        fun availableSkins(): List<SnakeSkin> = ALL.filter { !it.isDebugOnly || BuildConfig.DEBUG }
+
+        fun byId(id: String): SnakeSkin {
+            val found = ALL.firstOrNull { it.id == id }
+            if (found != null && (!found.isDebugOnly || BuildConfig.DEBUG)) {
+                return found
+            }
+            return ALL.first()
+        }
     }
 }
 

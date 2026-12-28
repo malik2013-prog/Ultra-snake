@@ -20,4 +20,9 @@
     <string name="label_gameover">ФИНИШ</string>
     <string name="label_new_record">НОВЫЙ РЕКОРД</string>
     <string name="hint_controls">Свайп — поворот • Двойной тап / 2 пальца — рывок • Свайп сверху вниз — пауза</string>
+    <string name="cd_multiplayer">Мультиплеер онлайн</string>
+    <string name="action_online">ОНЛАЙН</string>
+    <string name="action_sign_in_google">Войти через Google</string>
+    <string name="label_multiplayer_title">МУЛЬТИПЛЕЕР</string>
+    <string name="label_admin_events">АДМИН-ИВЕНТЫ</string>
 </resources>

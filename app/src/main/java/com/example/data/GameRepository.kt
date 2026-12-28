@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.BuildConfig
 import com.example.assets.SnakeSkin
 import com.example.assets.TrailStyle
 import com.example.engine.Direction
@@ -57,7 +58,8 @@ class GameRepository(context: Context) {
             showGhost = prefs.getBoolean(KEY_SHOW_GHOST, true),
             swipeThresholdDp = prefs.getFloat(KEY_SWIPE_DP, 26f).coerceIn(14f, 48f),
             fitMode = fitMode,
-            selectedSkinId = prefs.getString(KEY_SKIN, "jade_royal") ?: "jade_royal",
+            selectedSkinId = prefs.getString(KEY_SKIN, "jade_royal")
+                ?.takeIf { SnakeSkin.byId(it).id == it } ?: "jade_royal",
             selectedTrailId = prefs.getString(KEY_TRAIL, "dew") ?: "dew",
             selectedMode = GameMode.byId(modeId)
         )
@@ -82,7 +84,13 @@ class GameRepository(context: Context) {
             prefs.getInt("best_${mode.id}", 0)
         }
         val unlockedSkins = prefs.getStringSet(KEY_UNLOCKED_SKINS, setOf("jade_royal"))
-            ?.toMutableSet()?.apply { add("jade_royal") } ?: setOf("jade_royal")
+            ?.toMutableSet()?.apply {
+                add("jade_royal")
+                if (BuildConfig.DEBUG) add("admin_debug_architect") else remove("admin_debug_architect")
+            } ?: buildSet {
+                add("jade_royal")
+                if (BuildConfig.DEBUG) add("admin_debug_architect")
+            }
         val unlockedTrails = prefs.getStringSet(KEY_UNLOCKED_TRAILS, setOf("dew"))
             ?.toMutableSet()?.apply { add("dew") } ?: setOf("dew")
 

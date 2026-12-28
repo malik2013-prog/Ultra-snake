@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile and multiplayer statistics scoped to authenticated owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in multiplayer rooms."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total multiplayer wins."
+        },
+        "matchesPlayed": {
+          "type": "integer",
+          "description": "Total multiplayer matches played."
+        },
+        "bestMpScore": {
+          "type": "integer",
+          "description": "Highest multiplayer match score."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "wins", "matchesPlayed", "bestMpScore", "createdAt", "updatedAt"]
+    },
+    "MultiplayerRoom": {
+      "title": "MultiplayerRoom",
+      "description": "Shared multiplayer match room for 2-4 Google-authenticated players with host lifecycle and debug admin event broadcast.",
+      "type": "object",
+      "properties": {
+        "hostId": {
+          "type": "string",
+          "description": "UID of the room creator/host (immutable)."
+        },
+        "roomCode": {
+          "type": "string",
+          "description": "Short uppercase room join code matching document ID."
+        },
+        "mode": {
+          "type": "string",
+          "description": "GameMode id for this match."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "PLAYING", "FINISHED"],
+          "description": "Room lifecycle state."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (1-4) of participating player UIDs."
+        },
+        "maxPlayers": {
+          "type": "integer",
+          "description": "Maximum allowed players (2-4)."
+        },
+        "players": {
+          "type": "object",
+          "description": "Map keyed by player UID storing live score, length, alive flag, head cell, direction, skinId, displayName, and ready state."
+        },
+        "activeEventType": {
+          "type": "string",
+          "enum": ["NONE", "GOLDEN_RAIN", "FEVER_SURGE", "CHRONO_FREEZE", "SHIELD_BLESS", "SPEED_STORM", "OUROBOROS_RING"],
+          "description": "Most recent admin-triggered multiplayer event."
+        },
+        "activeEventSeq": {
+          "type": "integer",
+          "description": "Monotonically increasing sequence counter for admin events."
+        },
+        "activeEventLabel": {
+          "type": "string",
+          "description": "Short Russian label for the active admin event."
+        },
+        "activeEventBy": {
+          "type": "string",
+          "description": "Display name of the admin who triggered the event."
+        },
+        "winnerUid": {
+          "type": "string",
+          "description": "UID of match winner when status is FINISHED."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "hostId",
+        "roomCode",
+        "mode",
+        "status",
+        "memberUids",
+        "maxPlayers",
+        "players",
+        "activeEventType",
+        "activeEventSeq",
+        "activeEventLabel",
+        "activeEventBy",
+        "winnerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Read-only admin allowlist entry used strictly by security rules.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated player profile and multiplayer stats."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MultiplayerRoom" },
+      "description": "Multiplayer match rooms keyed by room code."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin UID records (managed out-of-band in Firebase console)."
+    }
+  }
+}

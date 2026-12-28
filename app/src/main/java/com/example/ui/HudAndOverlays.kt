@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
@@ -102,6 +103,7 @@ fun TitleOverlay(
     onOpenSkins: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleMute: () -> Unit,
+    onOpenMultiplayer: () -> Unit = {},
     onOuroborosEasterEgg: () -> Unit = {}
 ) {
     var titleTapCount by remember { mutableIntStateOf(0) }
@@ -162,6 +164,25 @@ fun TitleOverlay(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(
+                    onClick = onOpenMultiplayer,
+                    modifier = Modifier.testTag("open_multiplayer_button")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = ForestDeep.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, JadePrimary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Groups,
+                            contentDescription = stringResource(R.string.cd_multiplayer),
+                            tint = JadeLight,
+                            modifier = Modifier
+                                .padding(8.dp)
+                                .size(20.dp)
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onOpenSkins,
                     modifier = Modifier.testTag("open_skins_button")

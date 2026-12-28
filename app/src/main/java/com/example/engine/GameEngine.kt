@@ -191,6 +191,55 @@ class GameEngine(
         triggerOuroboros(center)
     }
 
+    /** Applies a live admin-broadcasted multiplayer event to the active simulation. */
+    fun applyAdminEvent(eventType: String, label: String) {
+        if (isDemo || isGameOver) return
+        val head = body.firstOrNull() ?: Cell(cols / 2, rows / 2)
+        when (eventType) {
+            "GOLDEN_RAIN" -> {
+                repeat(5) { spawnFood(FoodType.GOLD) }
+                flashAlpha = 0.28f; flashColorArgb = 0xFFECB43D.toInt()
+                spawnShockwave(head, 0xFFECB43D.toInt())
+                addFloatingText(head, "АДМИН: $label", 0xFFFFE169.toInt(), scale = 1.25f)
+                onEvent(GameEvent.EatFrenzy)
+            }
+            "FEVER_SURGE" -> {
+                feverTimerSec = feverDurationSec; feverMeter = 1f; dashEnergy = 1f
+                flashAlpha = 0.30f; flashColorArgb = 0xFFFFD873.toInt()
+                spawnShockwave(head, 0xFFFFD873.toInt())
+                addFloatingText(head, "АДМИН: $label", 0xFFFFE169.toInt(), scale = 1.25f)
+                onEvent(GameEvent.FeverStart)
+            }
+            "CHRONO_FREEZE" -> {
+                freezeTimerSec = maxOf(freezeTimerSec, 8.5f)
+                flashAlpha = 0.24f; flashColorArgb = 0xFF56C8DE.toInt()
+                spawnShockwave(head, 0xFF56C8DE.toInt())
+                addFloatingText(head, "АДМИН: $label", 0xFF9DF0FF.toInt(), scale = 1.22f)
+                onEvent(GameEvent.EatFreeze)
+            }
+            "SHIELD_BLESS" -> {
+                hasShield = true
+                flashAlpha = 0.24f; flashColorArgb = 0xFF6CE3A7.toInt()
+                spawnShockwave(head, 0xFF6CE3A7.toInt())
+                addFloatingText(head, "АДМИН: $label", 0xFF6CE3A7.toInt(), scale = 1.22f)
+                onEvent(GameEvent.EatShield)
+            }
+            "SPEED_STORM" -> {
+                dashEnergy = 1f
+                bonusMultiplier = (bonusMultiplier + 0.5f).coerceAtMost(3.5f)
+                repeat(2) { spawnFood(FoodType.GOLD) }
+                flashAlpha = 0.24f; flashColorArgb = 0xFFFF8847.toInt()
+                spawnShockwave(head, 0xFFFF8847.toInt())
+                addFloatingText(head, "АДМИН: $label", 0xFFFFC166.toInt(), scale = 1.22f)
+                onEvent(GameEvent.DashStart)
+            }
+            "OUROBOROS_RING" -> {
+                ouroborosCooldownSec = 0f
+                triggerOuroboros(head)
+            }
+        }
+    }
+
     fun update(dtSec: Float) {
         val dt = dtSec.coerceIn(0f, 0.05f)
         if (isPaused || !isRunning) return
