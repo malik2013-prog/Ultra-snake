@@ -70,6 +70,7 @@ fun GameCanvas(
     gestureVisual: GestureVisualState,
     showGhost: Boolean,
     rivalPlayers: List<MultiplayerPlayer> = emptyList(),
+    festiveMode: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     // Ensure resolution-exact cached bitmaps exist (zero allocation per frame)
@@ -86,6 +87,20 @@ fun GameCanvas(
                 speed = 0.012f + rng.nextFloat() * 0.025f,
                 phase = rng.nextFloat() * 6.28f,
                 radius = 1.6f + rng.nextFloat() * 2.8f
+            )
+        }
+    }
+
+    // Precompute parallax snowflakes for New Year mode
+    val snowflakes = remember {
+        val rng = Random(2027)
+        List(44) { idx ->
+            AmbientMote(
+                nx = rng.nextFloat(),
+                ny = rng.nextFloat(),
+                speed = if (idx < 16) 0.028f + rng.nextFloat() * 0.02f else 0.052f + rng.nextFloat() * 0.036f,
+                phase = rng.nextFloat() * 6.28f,
+                radius = if (idx < 16) 1.8f + rng.nextFloat() * 1.4f else 2.8f + rng.nextFloat() * 2.6f
             )
         }
     }
@@ -133,6 +148,9 @@ fun GameCanvas(
         }) {
             // 3. Carved stone frame around playfield
             drawPlayfieldFrame(viewport, biome, snapshot.feverActive, snapshot.boomerangCountdownSec, t)
+            if (festiveMode) {
+                drawFestiveGarland(viewport, t)
+            }
 
             // 4. Cached checkerboard stone tiles
             val tileSizeInt = viewport.tileSizePx.roundToInt().coerceAtLeast(1)
@@ -228,14 +246,14 @@ fun GameCanvas(
             // 10b. Patrolling Sentinel Orbs
             drawPatrolOrbs(snapshot, viewport, t)
 
-            // 11. Living Snake (interpolated 60/120 FPS body, scales, gulp, eye tracking, tongue)
+            // 11. Living Snake (interpolated 60/120 FPS body, scales, gulp, eye tracking, tongue, Santa hat)
             if (snapshot.body.isNotEmpty()) {
-                drawSnake(snapshot, viewport, skin, trail, t)
+                drawSnake(snapshot, viewport, skin, trail, t, festiveMode)
             }
 
-            // 11b. Remote multiplayer rivals (ghost head markers & score tags)
+            // 11b. Remote multiplayer rivals (ghost head markers & score tags + miniature Santa hats)
             if (rivalPlayers.isNotEmpty()) {
-                drawMultiplayerRivals(rivalPlayers, viewport, t, floatingTextPaint)
+                drawMultiplayerRivals(rivalPlayers, viewport, t, floatingTextPaint, festiveMode)
             }
 
             // 12. Particles, Shards & Shockwaves
@@ -279,6 +297,11 @@ fun GameCanvas(
                 ),
                 size = size
             )
+        }
+
+        // 15b. Gentle multi-layer falling snow across the screen
+        if (festiveMode) {
+            drawSnowfall(snowflakes, viewport, t)
         }
 
         // 16. Ghost swipe gesture indicator (pure touch feedback, fades away on release)
@@ -531,6 +554,7 @@ private fun DrawScope.drawFoodItem(
         FoodType.FREEZE -> AssetKey.FOOD_FREEZE
         FoodType.SHIELD -> AssetKey.FOOD_SHIELD
         FoodType.FRENZY -> AssetKey.FOOD_FRENZY
+        FoodType.GIFT -> AssetKey.FOOD_GIFT
     }
     val bmp = assetPack[key] ?: return
     val tile = viewport.tileSizePx
@@ -538,13 +562,14 @@ private fun DrawScope.drawFoodItem(
     val cy = viewport.offsetY + (food.cell.y + 0.5f) * tile
 
     val bob = sin(t * 4.2f + food.cell.x * 0.7f) * tile * 0.055f
-    val pulse = 1f + sin(t * 5.2f) * if (food.type == FoodType.GOLD || food.type == FoodType.FRENZY) 0.09f else 0.04f
+    val pulse = 1f + sin(t * 5.2f) * if (food.type == FoodType.GOLD || food.type == FoodType.FRENZY || food.type == FoodType.GIFT) 0.09f else 0.04f
     val drawSize = (tile * pulse).roundToInt().coerceAtLeast(1)
 
     // Timed food ring indicator
     if (food.maxTtlSec > 0f) {
         val ringColor = when (food.type) {
             FoodType.GOLD, FoodType.FRENZY -> Color(0xFFECB43D)
+            FoodType.GIFT -> Color(0xFFFF5A5F)
             FoodType.CRUSHER -> Color(0xFFEB8A3E)
             FoodType.PHASE -> Color(0xFF56C8DE)
             FoodType.ROT -> Color(0xFFC291BF)
@@ -580,7 +605,8 @@ private fun DrawScope.drawSnake(
     viewport: ViewportSpec,
     skin: SnakeSkin,
     trail: TrailStyle,
-    t: Float
+    t: Float,
+    festiveMode: Boolean
 ) {
     val tile = viewport.tileSizePx
     val p = snapshot.stepProgress
@@ -786,7 +812,7 @@ private fun DrawScope.drawSnake(
 
     val invulnBlink = if (snapshot.invulnTimerSec > 0f && ((t * 16f).toInt() % 2 == 0)) 0.45f else 1f
 
-    // Articulated head with eye-tracking & flicking forked tongue
+    // Articulated head with eye-tracking, flicking forked tongue & festive Santa hat
     drawSnakeHead(
         head = head,
         snapshot = snapshot,
@@ -794,7 +820,8 @@ private fun DrawScope.drawSnake(
         skin = skin,
         t = t,
         alpha = bodyAlpha * invulnBlink,
-        isPhasing = isPhasing
+        isPhasing = isPhasing,
+        festiveMode = festiveMode
     )
 }
 
@@ -901,6 +928,23 @@ private fun DrawScope.drawScaleOrnament(
             drawPath(crown, ornamentColor)
             drawPath(crown, Color(0xFFD93848).copy(alpha = 0.85f * alpha), style = Stroke(width = (r * 0.11f).coerceAtLeast(1f)))
         }
+        ScalePattern.CANDY_STRIPE -> {
+            val stripeW = (r * 0.36f).coerceAtLeast(2f)
+            drawLine(
+                color = Color(0xFFFFF8EE).copy(alpha = 0.86f * alpha),
+                start = Offset(center.x - r * 0.28f, center.y - r * 0.72f),
+                end = Offset(center.x + r * 0.28f, center.y + r * 0.72f),
+                strokeWidth = stripeW,
+                cap = StrokeCap.Round
+            )
+            if (index % 3 == 0) {
+                drawCircle(
+                    color = Color(0xFFFFD864).copy(alpha = 0.92f * alpha),
+                    radius = r * 0.20f,
+                    center = center
+                )
+            }
+        }
     }
 }
 
@@ -911,7 +955,8 @@ private fun DrawScope.drawSnakeHead(
     skin: SnakeSkin,
     t: Float,
     alpha: Float,
-    isPhasing: Boolean
+    isPhasing: Boolean,
+    festiveMode: Boolean
 ) {
     // Smoothly orient head angle from prevDirection -> direction
     val a0 = snapshot.prevDirection.angleRad()
@@ -1042,6 +1087,81 @@ private fun DrawScope.drawSnakeHead(
                 center = Offset(ec.x + eyeR * 0.28f, ec.y - eyeR * 0.28f)
             )
         }
+
+        // Festive Santa hat sitting snugly on the snake head (always upright relative to head!)
+        if (festiveMode) {
+            drawSantaHat(
+                center = Offset(head.x - r * 0.22f, head.y),
+                hatScale = r * 1.15f,
+                t = t,
+                alpha = alpha,
+                headAngleDeg = headAngleDeg
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawSantaHat(
+    center: Offset,
+    hatScale: Float,
+    t: Float,
+    alpha: Float,
+    headAngleDeg: Float
+) {
+    // Counter-rotate slightly so the hat looks natural from every travel direction
+    rotate(degrees = -headAngleDeg * 0.72f, pivot = center) {
+        val sway = sin(t * 5.2f) * hatScale * 0.14f
+        val brimY = center.y - hatScale * 0.36f
+        val brimW = hatScale * 0.82f
+
+        // Crimson curved conical body
+        val cone = Path().apply {
+            moveTo(center.x - brimW, brimY)
+            cubicTo(
+                center.x - brimW * 0.55f, brimY - hatScale * 1.05f,
+                center.x + hatScale * 0.12f, brimY - hatScale * 1.25f,
+                center.x + brimW * 0.88f + sway, brimY - hatScale * 0.44f + sway * 0.4f
+            )
+            cubicTo(
+                center.x + brimW * 0.65f, brimY - hatScale * 0.12f,
+                center.x + brimW * 0.80f, brimY - hatScale * 0.05f,
+                center.x + brimW, brimY
+            )
+            close()
+        }
+        drawPath(cone, Color(0xFF91131B).copy(alpha = alpha), style = Stroke(width = (hatScale * 0.14f).coerceAtLeast(1.4f), join = StrokeJoin.Round))
+        drawPath(cone, Color(0xFFD92B38).copy(alpha = alpha))
+
+        // Glossy top highlight ribbon on crimson hat
+        val highlight = Path().apply {
+            moveTo(center.x - brimW * 0.42f, brimY - hatScale * 0.28f)
+            quadraticTo(
+                center.x - brimW * 0.05f, brimY - hatScale * 0.82f,
+                center.x + brimW * 0.48f + sway * 0.5f, brimY - hatScale * 0.52f
+            )
+        }
+        drawPath(highlight, Color(0xFFFF8F96).copy(alpha = 0.58f * alpha), style = Stroke(width = (hatScale * 0.14f).coerceAtLeast(1.2f), cap = StrokeCap.Round))
+
+        // Fluffy white fur brim
+        drawLine(
+            color = Color(0xFFDCE6EE).copy(alpha = alpha),
+            start = Offset(center.x - brimW * 1.04f, brimY + hatScale * 0.06f),
+            end = Offset(center.x + brimW * 1.04f, brimY + hatScale * 0.06f),
+            strokeWidth = (hatScale * 0.44f).coerceAtLeast(2.4f),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color(0xFFFFFBF4).copy(alpha = alpha),
+            start = Offset(center.x - brimW, brimY),
+            end = Offset(center.x + brimW, brimY),
+            strokeWidth = (hatScale * 0.36f).coerceAtLeast(2f),
+            cap = StrokeCap.Round
+        )
+
+        // Bouncy white pom-pom at hat tip
+        val pomCenter = Offset(center.x + brimW * 0.96f + sway, brimY - hatScale * 0.36f + sway * 0.4f)
+        drawCircle(Color(0xFFDCE6EE).copy(alpha = alpha), radius = hatScale * 0.26f, center = Offset(pomCenter.x, pomCenter.y + hatScale * 0.05f))
+        drawCircle(Color(0xFFFFFFFF).copy(alpha = alpha), radius = hatScale * 0.24f, center = pomCenter)
     }
 }
 
@@ -1123,6 +1243,14 @@ private fun DrawScope.drawParticles(snapshot: GameSnapshot, viewport: ViewportSp
                         size = Size(r * 1.4f, r * 0.9f)
                     )
                 }
+            }
+            ParticleKind.FIREWORK -> {
+                val glowR = (r * 2.1f).coerceAtLeast(1f)
+                drawCircle(color = color.copy(alpha = p.alpha * 0.35f), radius = glowR, center = Offset(pt.x, pt.y))
+                rotate(degrees = p.rotation, pivot = Offset(pt.x, pt.y)) {
+                    drawTrailShape(TrailShape.STAR, Offset(pt.x, pt.y), r * 1.35f, color)
+                }
+                drawCircle(color = Color.White.copy(alpha = p.alpha * 0.85f), radius = r * 0.45f, center = Offset(pt.x, pt.y))
             }
             else -> {
                 drawCircle(color = color, radius = r, center = Offset(pt.x, pt.y))
@@ -1396,7 +1524,8 @@ private fun DrawScope.drawMultiplayerRivals(
     rivals: List<MultiplayerPlayer>,
     viewport: ViewportSpec,
     t: Float,
-    paint: android.graphics.Paint
+    paint: android.graphics.Paint,
+    festiveMode: Boolean
 ) {
     val tile = viewport.tileSizePx
     val maxCol = (viewport.gridCols - 1).coerceAtLeast(0).toFloat()
@@ -1410,7 +1539,7 @@ private fun DrawScope.drawMultiplayerRivals(
         val pt = viewport.worldToScreen(cx, cy)
         val center = Offset(pt.x, pt.y)
         val rivalSkin = SnakeSkin.byId(rival.skinId)
-        val baseAlpha = if (rival.alive) 0.72f else 0.25f
+        val baseAlpha = if (rival.alive) 0.78f else 0.25f
         val pulse = 1f + sin(t * 5.2f + idx * 1.4f) * 0.14f
 
         // Outer translucent pulse ring
@@ -1431,6 +1560,16 @@ private fun DrawScope.drawMultiplayerRivals(
             radius = tile * 0.24f,
             center = center
         )
+        // Miniature festive Santa hat on every rival snake!
+        if (festiveMode && rival.alive) {
+            drawSantaHat(
+                center = Offset(center.x, center.y - tile * 0.12f),
+                hatScale = tile * 0.44f,
+                t = t + idx * 1.3f,
+                alpha = baseAlpha,
+                headAngleDeg = 0f
+            )
+        }
 
         // Compact rival name + score tag floating above marker
         val shortName = rival.displayName.trim().ifBlank { "Игрок" }.take(8)
@@ -1442,9 +1581,112 @@ private fun DrawScope.drawMultiplayerRivals(
             240,
             228
         )
-        drawContext.canvas.nativeCanvas.drawText(label, center.x, center.y - tile * 0.52f, paint)
+        val textOffsetY = if (festiveMode && rival.alive) tile * 0.86f else tile * 0.52f
+        drawContext.canvas.nativeCanvas.drawText(label, center.x, center.y - textOffsetY, paint)
     }
 
     paint.textSize = prevSize
     paint.color = prevColor
+}
+
+private fun DrawScope.drawFestiveGarland(viewport: ViewportSpec, t: Float) {
+    val r = viewport.playfieldRect
+    val b = viewport.borderThicknessPx.coerceAtLeast(4f)
+    val left = r.left - b * 0.52f
+    val right = r.right + b * 0.52f
+    val top = r.top - b * 0.52f
+    val bottom = r.bottom + b * 0.52f
+    val bulbColors = listOf(
+        Color(0xFFFF4D5A), // Ruby
+        Color(0xFFFFD864), // Warm gold
+        Color(0xFF4CE09B), // Emerald
+        Color(0xFF6DD4EE), // Frost cyan
+        Color(0xFFFF9B54)  // Amber
+    )
+    val wireColor = Color(0xFF1A2D24).copy(alpha = 0.85f)
+    val stepPx = (viewport.tileSizePx * 1.15f).coerceAtLeast(24f)
+
+    // Delicate snow trim pillow along the top frame edge
+    drawLine(
+        color = Color(0xFFF2F9FF).copy(alpha = 0.85f),
+        start = Offset(r.left, top - b * 0.14f),
+        end = Offset(r.right, top - b * 0.14f),
+        strokeWidth = (b * 0.34f).coerceAtLeast(2.2f),
+        cap = StrokeCap.Round
+    )
+
+    val points = mutableListOf<Offset>()
+    var x = left + stepPx * 0.4f
+    while (x < right - stepPx * 0.25f) {
+        points.add(Offset(x, top))
+        x += stepPx
+    }
+    var y = top + stepPx * 0.7f
+    while (y < bottom - stepPx * 0.4f) {
+        points.add(Offset(right, y))
+        y += stepPx * 1.25f
+    }
+    x = right - stepPx * 0.4f
+    while (x > left + stepPx * 0.25f) {
+        points.add(Offset(x, bottom))
+        x -= stepPx
+    }
+    y = bottom - stepPx * 0.7f
+    while (y > top + stepPx * 0.4f) {
+        points.add(Offset(left, y))
+        y -= stepPx * 1.25f
+    }
+
+    drawLine(wireColor, Offset(left, top), Offset(right, top), strokeWidth = 1.6f * viewport.density)
+    drawLine(wireColor, Offset(left, bottom), Offset(right, bottom), strokeWidth = 1.6f * viewport.density)
+    drawLine(wireColor, Offset(left, top), Offset(left, bottom), strokeWidth = 1.6f * viewport.density)
+    drawLine(wireColor, Offset(right, top), Offset(right, bottom), strokeWidth = 1.6f * viewport.density)
+
+    val baseR = (b * 0.26f).coerceIn(2.6f, 6.2f)
+    points.forEachIndexed { idx, pt ->
+        val c = bulbColors[idx % bulbColors.size]
+        val twinkle = 0.55f + 0.45f * sin(t * 4.4f + idx * 1.15f)
+        drawCircle(
+            color = c.copy(alpha = 0.28f * twinkle),
+            radius = baseR * 2.15f,
+            center = pt
+        )
+        drawCircle(
+            color = c.copy(alpha = 0.78f + 0.22f * twinkle),
+            radius = baseR * (0.92f + 0.14f * twinkle),
+            center = pt
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.85f * twinkle),
+            radius = baseR * 0.34f,
+            center = Offset(pt.x - baseR * 0.2f, pt.y - baseR * 0.2f)
+        )
+    }
+}
+
+private fun DrawScope.drawSnowfall(
+    flakes: List<AmbientMote>,
+    viewport: ViewportSpec,
+    t: Float
+) {
+    flakes.forEach { f ->
+        val sway = sin(t * 0.9f + f.phase) * 0.032f + sin(t * 1.9f + f.phase * 2.1f) * 0.01f
+        val x = (((f.nx + sway) % 1f) + 1f) % 1f * size.width
+        val y = ((f.ny + t * f.speed) % 1f) * size.height
+        val inside = viewport.playfieldRect.contains(x, y)
+        val alpha = if (inside) 0.24f else 0.72f
+        val r = f.radius * viewport.density * 0.62f
+        drawCircle(
+            color = Color(0xFFF2F9FF).copy(alpha = alpha * (0.65f + 0.35f * sin(t * 2.5f + f.phase))),
+            radius = r,
+            center = Offset(x, y)
+        )
+        if (f.radius > 3.8f) {
+            drawCircle(
+                color = Color.White.copy(alpha = alpha * 0.9f),
+                radius = r * 0.45f,
+                center = Offset(x, y)
+            )
+        }
+    }
 }

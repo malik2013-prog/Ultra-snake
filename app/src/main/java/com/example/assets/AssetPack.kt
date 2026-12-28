@@ -99,6 +99,7 @@ class AssetPack(
             AssetKey.FOOD_FREEZE -> drawFreezeFood(c, s.toFloat())
             AssetKey.FOOD_SHIELD -> drawShieldFood(c, s.toFloat())
             AssetKey.FOOD_FRENZY -> drawFrenzyFood(c, s.toFloat())
+            AssetKey.FOOD_GIFT -> drawGiftFood(c, s.toFloat())
             AssetKey.PORTAL_RING_A -> drawPortalRing(c, s.toFloat(), isA = true)
             AssetKey.PORTAL_RING_B -> drawPortalRing(c, s.toFloat(), isA = false)
         }
@@ -210,6 +211,21 @@ class AssetPack(
         p.strokeWidth = max(1f, s * 0.04f)
         p.color = adjustAlpha(android.graphics.Color.WHITE, 0.25f)
         c.drawLine(s * 0.18f, s * 0.09f, s * 0.82f, s * 0.09f, p)
+
+        // Fluffy snow cap on WINTER_EVE walls
+        if (biome == BiomeId.WINTER_EVE) {
+            p.style = Paint.Style.FILL
+            p.color = 0xFFF2F9FF.toInt()
+            val snow = Path().apply {
+                moveTo(pad, pad + s * 0.20f)
+                quadTo(s * 0.28f, pad + s * 0.30f, s * 0.5f, pad + s * 0.21f)
+                quadTo(s * 0.72f, pad + s * 0.31f, s - pad, pad + s * 0.19f)
+                lineTo(s - pad, pad + s * 0.06f)
+                quadTo(s * 0.5f, pad - s * 0.02f, pad, pad + s * 0.06f)
+                close()
+            }
+            c.drawPath(snow, p)
+        }
     }
 
     private fun drawCrackedWall(c: Canvas, s: Float, biome: BiomeId) {
@@ -686,6 +702,71 @@ class AssetPack(
             p.color = adjustAlpha(android.graphics.Color.WHITE, 0.75f)
             c.drawCircle(bx - r * 0.28f, by - r * 0.28f, r * 0.25f, p)
         }
+    }
+
+    private fun drawGiftFood(c: Canvas, s: Float) {
+        val cx = s * 0.5f
+        val cy = s * 0.54f
+        val boxW = s * 0.66f
+        val boxH = s * 0.58f
+        val left = cx - boxW * 0.5f
+        val top = cy - boxH * 0.45f
+        val right = cx + boxW * 0.5f
+        val bottom = cy + boxH * 0.55f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Festive golden aura
+        p.shader = RadialGradient(
+            cx, cy, s * 0.49f,
+            intArrayOf(adjustAlpha(0xFFFFE27A.toInt(), 0.55f), adjustAlpha(0xFFD9363E.toInt(), 0f)),
+            null, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, s * 0.49f, p)
+        p.shader = null
+
+        // Shadow
+        p.color = adjustAlpha(android.graphics.Color.BLACK, 0.35f)
+        c.drawOval(RectF(left, bottom - s * 0.06f, right, bottom + s * 0.08f), p)
+
+        // Wrapped crimson box
+        p.shader = LinearGradient(
+            left, top, right, bottom,
+            intArrayOf(0xFFFF5A5F.toInt(), 0xFFD92B38.toInt(), 0xFF8C1420.toInt()),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawRoundRect(RectF(left, top, right, bottom), s * 0.09f, s * 0.09f, p)
+        p.shader = null
+
+        // Box lid
+        val lidTop = top - s * 0.06f
+        val lidBottom = top + s * 0.14f
+        p.color = 0xFFE63946.toInt()
+        c.drawRoundRect(RectF(left - s * 0.03f, lidTop, right + s * 0.03f, lidBottom), s * 0.07f, s * 0.07f, p)
+
+        // Vertical & horizontal gold ribbons
+        p.color = 0xFFFFD864.toInt()
+        val ribW = s * 0.13f
+        c.drawRect(cx - ribW * 0.5f, lidTop, cx + ribW * 0.5f, bottom, p)
+        c.drawRect(left, cy - ribW * 0.32f, right, cy + ribW * 0.42f, p)
+
+        // Top bow loops
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = max(2f, s * 0.075f)
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = 0xFFFFE58F.toInt()
+        val bowL = Path().apply {
+            moveTo(cx, lidTop)
+            cubicTo(cx - s * 0.28f, lidTop - s * 0.22f, cx - s * 0.30f, lidTop + s * 0.06f, cx, lidTop)
+        }
+        val bowR = Path().apply {
+            moveTo(cx, lidTop)
+            cubicTo(cx + s * 0.28f, lidTop - s * 0.22f, cx + s * 0.30f, lidTop + s * 0.06f, cx, lidTop)
+        }
+        c.drawPath(bowL, p)
+        c.drawPath(bowR, p)
+        p.style = Paint.Style.FILL
+        p.color = 0xFFFFF5CC.toInt()
+        c.drawCircle(cx, lidTop, s * 0.055f, p)
     }
 
     private fun drawPortalRing(c: Canvas, s: Float, isA: Boolean) {

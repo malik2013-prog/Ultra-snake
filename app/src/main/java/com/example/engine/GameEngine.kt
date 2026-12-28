@@ -191,6 +191,18 @@ class GameEngine(
         triggerOuroboros(center)
     }
 
+    /** Launches festive multi-color New Year fireworks on the live canvas! */
+    fun triggerTitleFirework() {
+        val target = Cell(
+            x = (2 until (cols - 2).coerceAtLeast(3)).random(random),
+            y = (2 until (rows / 2).coerceAtLeast(4)).random(random)
+        )
+        spawnFireworkBurst(target)
+        flashAlpha = 0.14f
+        flashColorArgb = 0xFFFFE27A.toInt()
+        onEvent(GameEvent.Firework)
+    }
+
     /** Applies a live admin-broadcasted multiplayer event to the active simulation. */
     fun applyAdminEvent(eventType: String, label: String) {
         if (isDemo || isGameOver) return
@@ -438,6 +450,10 @@ class GameEngine(
             GameMode.NIGHT_HUNT -> if (!demo) spawnFood(FoodType.SHIELD)
             GameMode.CITADEL_ARENA -> if (!demo) spawnFood(FoodType.FREEZE)
             GameMode.WAVE_RUSH -> if (!demo) spawnFood(FoodType.CRUSHER)
+            GameMode.NEW_YEAR -> {
+                spawnFood(FoodType.GIFT)
+                if (!demo) spawnFood(FoodType.GOLD)
+            }
             else -> if (!demo && crackedWalls.isNotEmpty()) spawnFood(FoodType.CRUSHER)
         }
         recordGhostFrame()
@@ -528,6 +544,7 @@ class GameEngine(
             GameMode.NIGHT_HUNT -> 0.162f - (applesEaten * 0.0018f).coerceAtMost(0.055f)
             GameMode.CITADEL_ARENA -> 0.156f - (applesEaten * 0.0020f).coerceAtMost(0.056f)
             GameMode.WAVE_RUSH -> 0.160f - (waveNumber * 0.006f).coerceAtMost(0.055f)
+            GameMode.NEW_YEAR -> 0.164f - (applesEaten * 0.0018f).coerceAtMost(0.058f)
         }
         var interval = base
         if (isDashing) interval *= 0.52f
@@ -917,21 +934,42 @@ class GameEngine(
                 addFloatingText(food.cell, "ЗОЛОТОЙ ДОЖДЬ!", 0xFFFFE169.toInt(), scale = 1.25f)
                 onEvent(GameEvent.EatFrenzy)
             }
+            FoodType.GIFT -> {
+                pendingGrowth += 1
+                dashEnergy = 1f
+                spawnFireworkBurst(food.cell)
+                flashAlpha = 0.22f
+                flashColorArgb = 0xFFFFD864.toInt()
+                shakeIntensity = maxOf(shakeIntensity, 0.32f)
+                val giftLabel = when (random.nextInt(5)) {
+                    0 -> { hasShield = true; "ПОДАРОК: ЩИТ!" }
+                    1 -> { magnetTimerSec = maxOf(magnetTimerSec, 9.0f); "ПОДАРОК: МАГНИТ!" }
+                    2 -> { freezeTimerSec = maxOf(freezeTimerSec, 7.5f); "ПОДАРОК: МОРОЗ!" }
+                    3 -> { crusherTimerSec = maxOf(crusherTimerSec, 9.5f); "ПОДАРОК: КРАШ!" }
+                    else -> { repeat(2) { spawnFood(FoodType.GOLD) }; "ПОДАРОК: САЛЮТ!" }
+                }
+                addFloatingText(food.cell, giftLabel, 0xFFFFE58F.toInt(), scale = 1.22f)
+                onEvent(GameEvent.EatGift)
+            }
         }
 
         if (foods.none { it.type == FoodType.NORMAL }) spawnFood(FoodType.NORMAL)
+        if (mode == GameMode.NEW_YEAR && foods.none { it.type == FoodType.GIFT } && random.nextFloat() < 0.65f) {
+            spawnFood(FoodType.GIFT)
+        }
 
         if (foods.size < 4) {
             val roll = random.nextFloat()
             when {
-                roll < 0.16f -> spawnFood(FoodType.GOLD)
-                roll < 0.27f && crackedWalls.isNotEmpty() -> spawnFood(FoodType.CRUSHER)
-                roll < 0.36f && body.size >= 6 -> spawnFood(FoodType.PHASE)
-                roll < 0.44f && body.size >= 7 -> spawnFood(FoodType.ROT)
-                roll < 0.53f -> spawnFood(FoodType.MAGNET)
-                roll < 0.61f && (lavaVents.isNotEmpty() || spikeTraps.isNotEmpty() || patrolOrbs.isNotEmpty()) -> spawnFood(FoodType.FREEZE)
-                roll < 0.68f && !hasShield -> spawnFood(FoodType.SHIELD)
-                roll < 0.73f -> spawnFood(FoodType.FRENZY)
+                roll < 0.14f -> spawnFood(FoodType.GIFT)
+                roll < 0.26f -> spawnFood(FoodType.GOLD)
+                roll < 0.36f && crackedWalls.isNotEmpty() -> spawnFood(FoodType.CRUSHER)
+                roll < 0.44f && body.size >= 6 -> spawnFood(FoodType.PHASE)
+                roll < 0.51f && body.size >= 7 -> spawnFood(FoodType.ROT)
+                roll < 0.59f -> spawnFood(FoodType.MAGNET)
+                roll < 0.66f && (lavaVents.isNotEmpty() || spikeTraps.isNotEmpty() || patrolOrbs.isNotEmpty()) -> spawnFood(FoodType.FREEZE)
+                roll < 0.72f && !hasShield -> spawnFood(FoodType.SHIELD)
+                roll < 0.77f -> spawnFood(FoodType.FRENZY)
             }
         }
 
@@ -1046,7 +1084,7 @@ class GameEngine(
         val ttl = when (type) {
             FoodType.NORMAL -> -1f
             FoodType.GOLD -> 8.5f
-            FoodType.FRENZY, FoodType.SHIELD -> 10.5f
+            FoodType.FRENZY, FoodType.SHIELD, FoodType.GIFT -> 10.5f
             else -> 11.5f
         }
         foods.add(FoodItem(cell = cell, type = type, ttlSec = ttl, maxTtlSec = ttl))
@@ -1101,6 +1139,35 @@ class GameEngine(
                 kind = ParticleKind.SHOCKWAVE
             )
         )
+    }
+
+    private fun spawnFireworkBurst(cell: Cell) {
+        val cx = cell.x + 0.5f; val cy = cell.y + 0.5f
+        val palette = intArrayOf(
+            0xFFFF4D5A.toInt(), // Crimson
+            0xFFFFD864.toInt(), // Warm gold
+            0xFF6DD4EE.toInt(), // Frost cyan
+            0xFF6CE3A7.toInt(), // Pine emerald
+            0xFFF2F9FF.toInt()  // Snow white
+        )
+        spawnShockwave(cell, 0xFFFFE27A.toInt())
+        repeat(26) { i ->
+            val angle = (i.toFloat() / 26f) * (Math.PI * 2.0).toFloat() + random.nextFloat() * 0.25f
+            val speed = 2.6f + random.nextFloat() * 4.8f
+            val maxLife = 0.48f + random.nextFloat() * 0.45f
+            val color = palette[i % palette.size]
+            particles.add(
+                Particle(
+                    x = cx, y = cy,
+                    vx = cos(angle) * speed, vy = sin(angle) * speed,
+                    life = maxLife, maxLife = maxLife,
+                    size = 0.14f + random.nextFloat() * 0.14f,
+                    colorArgb = color, kind = ParticleKind.FIREWORK,
+                    rotation = random.nextFloat() * 360f,
+                    vRot = (random.nextFloat() - 0.5f) * 420f
+                )
+            )
+        }
     }
 
     private fun spawnWallShatter(cell: Cell) {

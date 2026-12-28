@@ -9,6 +9,7 @@ import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import com.example.BuildConfig
 import com.example.assets.SnakeSkin
+import com.example.audio.MusicScene
 import com.example.audio.ProceduralAudioEngine
 import com.example.data.GameRepository
 import com.example.data.PlayerProgress
@@ -88,6 +89,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     init {
         audio.sfxMuted = initialSettings.sfxMuted
         audio.ambientMuted = initialSettings.ambientMuted
+        audio.musicScene = MusicScene.MENU
         hapticsEnabled = initialSettings.hapticsEnabled
         engine.startDemo(initialSettings.selectedMode)
         if (!initialSettings.ambientMuted) {
@@ -106,6 +108,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun onFrameTick(dtSec: Float) {
         engine.update(dtSec)
         val snap = engine.currentSnapshot
+        audio.feverMusicBoost = snap.feverActive
         val estFps = if (dtSec > 0.001f) (1f / dtSec).toInt().coerceIn(20, 120) else 60
         _uiState.update { state ->
             state.copy(
@@ -133,6 +136,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startRun(mode: GameMode = _uiState.value.settings.selectedMode) {
         audio.playUiTap()
+        audio.musicScene = MusicScene.GAME
         vibrateComboAccent()
         val settings = _uiState.value.settings.copy(selectedMode = mode)
         repository.saveSettings(settings)
@@ -153,6 +157,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startMultiplayerRun(mode: GameMode) {
         audio.playUiTap()
+        audio.musicScene = MusicScene.GAME
         vibrateComboAccent()
         engine.startGame(mode, emptyList())
         _uiState.update {
@@ -196,6 +201,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun returnToTitle() {
         audio.playUiTap()
+        audio.musicScene = MusicScene.MENU
+        audio.feverMusicBoost = false
         val mode = _uiState.value.settings.selectedMode
         engine.startDemo(mode)
         _uiState.update {
@@ -247,6 +254,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 snapshot = engine.currentSnapshot
             )
         }
+    }
+
+    fun onTitleFireworkTriggered() {
+        audio.playFirework()
+        vibrateComboAccent()
+        engine.triggerTitleFirework()
+        _uiState.update { it.copy(snapshot = engine.currentSnapshot) }
     }
 
     fun setSkinsSheetOpen(open: Boolean) {
@@ -304,6 +318,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleGhost() {
         val s = _uiState.value.settings
         applySettings(s.copy(showGhost = !s.showGhost))
+    }
+
+    fun toggleFestiveMode() {
+        audio.playUiTap()
+        val s = _uiState.value.settings
+        applySettings(s.copy(festiveMode = !s.festiveMode))
     }
 
     fun onAppPaused() {
@@ -374,6 +394,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             GameEvent.EatFrenzy -> {
                 audio.playEatFrenzy()
                 vibrateComboAccent()
+            }
+            GameEvent.EatGift -> {
+                audio.playGiftChime()
+                vibrateComboAccent()
+            }
+            GameEvent.Firework -> {
+                audio.playFirework()
+                vibrateMicroTick()
             }
             GameEvent.ShieldSave -> {
                 audio.playShieldBreak()

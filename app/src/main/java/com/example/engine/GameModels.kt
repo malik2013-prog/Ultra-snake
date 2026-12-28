@@ -113,6 +113,15 @@ enum class GameMode(
         defaultBiome = BiomeId.LOTUS_NIGHT,
         wrapsBorders = true,
         difficultyStars = 4
+    ),
+    NEW_YEAR(
+        id = "new_year",
+        titleRu = "Новый Год",
+        shortRu = "Новый Год",
+        descRu = "Зимний каток, подарки с бонусами, гирлянды и салют!",
+        defaultBiome = BiomeId.WINTER_EVE,
+        wrapsBorders = true,
+        difficultyStars = 2
     );
 
     companion object {
@@ -129,7 +138,8 @@ enum class FoodType(val basePoints: Int) {
     MAGNET(20),
     FREEZE(20),
     SHIELD(30),
-    FRENZY(40)
+    FRENZY(40),
+    GIFT(60)
 }
 
 data class FoodItem(
@@ -213,7 +223,8 @@ enum class ParticleKind {
     LEAF,
     RING,
     SPORE,
-    SHOCKWAVE
+    SHOCKWAVE,
+    FIREWORK
 }
 
 data class Particle(
@@ -304,6 +315,8 @@ sealed interface GameEvent {
     data object EatFreeze : GameEvent
     data object EatShield : GameEvent
     data object EatFrenzy : GameEvent
+    data object EatGift : GameEvent
+    data object Firework : GameEvent
     data object ShieldSave : GameEvent
     data object NearMiss : GameEvent
     data object OrbSmash : GameEvent

@@ -53,6 +53,7 @@ fun SettingsSheet(
     onToggleAmbient: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleGhost: () -> Unit,
+    onToggleFestive: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     Box(
@@ -169,7 +170,8 @@ fun SettingsSheet(
                 )
 
                 ToggleRow("Звуковые эффекты", !settings.sfxMuted, onToggleSfx, "toggle_sfx")
-                ToggleRow("Фоновый эмбиент", !settings.ambientMuted, onToggleAmbient, "toggle_ambient")
+                ToggleRow("Новогодняя музыка", !settings.ambientMuted, onToggleAmbient, "toggle_ambient")
+                ToggleRow("Новогодние шапочки и снег", settings.festiveMode, onToggleFestive, "toggle_festive")
                 ToggleRow("Виброотклик", settings.hapticsEnabled, onToggleHaptics, "toggle_haptics")
                 ToggleRow("Ghost-призрак рекорда", settings.showGhost, onToggleGhost, "toggle_ghost")
 

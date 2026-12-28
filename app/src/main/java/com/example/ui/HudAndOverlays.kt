@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -90,6 +91,9 @@ import com.example.ui.theme.JadeLight
 import com.example.ui.theme.JadePrimary
 import com.example.ui.theme.ScrimDark
 import com.example.ui.theme.TerracottaCoral
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Celebration
+import java.util.Calendar
 import java.util.Locale
 import kotlin.math.ceil
 
@@ -104,10 +108,13 @@ fun TitleOverlay(
     onOpenSettings: () -> Unit,
     onToggleMute: () -> Unit,
     onOpenMultiplayer: () -> Unit = {},
-    onOuroborosEasterEgg: () -> Unit = {}
+    onOuroborosEasterEgg: () -> Unit = {},
+    festiveMode: Boolean = true,
+    onFirework: () -> Unit = {}
 ) {
     var titleTapCount by remember { mutableIntStateOf(0) }
     var showOuroborosToast by remember { mutableStateOf(false) }
+    val countdownLabel = remember { computeNewYearBadgeText() }
 
     LaunchedEffect(showOuroborosToast) {
         if (showOuroborosToast) {
@@ -271,6 +278,47 @@ fun TitleOverlay(
                     )
                 }
             }
+            AnimatedVisibility(
+                visible = festiveMode,
+                enter = fadeIn() + scaleIn(initialScale = 0.88f),
+                exit = fadeOut()
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .padding(bottom = 10.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onFirework)
+                        .testTag("new_year_firework_badge"),
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFFD92B38).copy(alpha = 0.28f),
+                    border = BorderStroke(1.2.dp, AmberGold.copy(alpha = 0.88f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = null,
+                            tint = Color(0xFFD6F4FF),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = countdownLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AmberGlow
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Celebration,
+                            contentDescription = null,
+                            tint = AmberGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 text = "СУПЕР-ПУПЕР",
                 style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 4.sp),
@@ -313,16 +361,29 @@ fun TitleOverlay(
             ) {
                 items(GameMode.entries) { mode ->
                     val active = mode == selectedMode
+                    val isNewYearMode = mode == GameMode.NEW_YEAR
+                    val borderColor = when {
+                        active && isNewYearMode -> AmberGold
+                        active -> JadeLight
+                        isNewYearMode -> Color(0xFFFF5A5F).copy(alpha = 0.72f)
+                        else -> ForestOutline
+                    }
+                    val cardBg = when {
+                        active && isNewYearMode -> Color(0xFFD92B38).copy(alpha = 0.28f)
+                        active -> JadePrimary.copy(alpha = 0.24f)
+                        isNewYearMode -> Color(0xFF281822).copy(alpha = 0.88f)
+                        else -> ForestDeep.copy(alpha = 0.88f)
+                    }
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { onSelectMode(mode) }
                             .testTag("mode_chip_${mode.id}"),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (active) JadePrimary.copy(alpha = 0.24f) else ForestDeep.copy(alpha = 0.88f),
+                        color = cardBg,
                         border = BorderStroke(
                             width = if (active) 1.6.dp else 1.dp,
-                            color = if (active) JadeLight else ForestOutline
+                            color = borderColor
                         )
                     ) {
                         Column(
@@ -923,5 +984,27 @@ private fun StatCell(modifier: Modifier, label: String, value: String) {
                 color = IvoryMuted
             )
         }
+    }
+}
+
+private fun computeNewYearBadgeText(): String {
+    val now = Calendar.getInstance()
+    val month = now.get(Calendar.MONTH)
+    val day = now.get(Calendar.DAY_OF_MONTH)
+    val targetYear = if (month == Calendar.JANUARY && day <= 10) {
+        return "С НОВЫМ ${now.get(Calendar.YEAR)} ГОДОМ! • САЛЮТ"
+    } else {
+        now.get(Calendar.YEAR) + 1
+    }
+    val nextNy = Calendar.getInstance().apply {
+        set(targetYear, Calendar.JANUARY, 1, 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val diffMs = (nextNy.timeInMillis - now.timeInMillis).coerceAtLeast(0L)
+    val days = (diffMs / (1000L * 60L * 60L * 24L)).toInt()
+    val hours = ((diffMs / (1000L * 60L * 60L)) % 24L).toInt()
+    return when {
+        days <= 0 -> "ДО $targetYear: $hours ч • САЛЮТ"
+        else -> "ДО НГ $targetYear: ${days}д ${hours}ч • САЛЮТ"
     }
 }

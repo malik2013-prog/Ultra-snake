@@ -18,6 +18,7 @@ enum class AssetKey(val suggestedDrawableName: String) {
     FOOD_FREEZE("food_freeze"),
     FOOD_SHIELD("food_shield"),
     FOOD_FRENZY("food_frenzy"),
+    FOOD_GIFT("food_gift"),
     PORTAL_RING_A("portal_ring_a"),
     PORTAL_RING_B("portal_ring_b")
 }
@@ -36,7 +37,8 @@ enum class ScalePattern {
     MOLTEN,
     LOTUS,
     OUROBOROS,
-    ADMIN_CROWN
+    ADMIN_CROWN,
+    CANDY_STRIPE
 }
 
 enum class BiomeId(
@@ -164,6 +166,24 @@ enum class BiomeId(
         accentMote = Color(0xFFFFE28A),
         iceBase = Color(0xFF5C9CAE),
         windColor = Color(0xFFFFD873)
+    ),
+    WINTER_EVE(
+        titleRu = "Новогодняя Ночь",
+        bleedOuter = Color(0xFF07111F),
+        bleedInner = Color(0xFF132944),
+        tileEven = Color(0xFF183148),
+        tileOdd = Color(0xFF13283D),
+        tileVein = Color(0xFF2E5475),
+        borderTop = Color(0xFFD94444),
+        borderSide = Color(0xFF0F2133),
+        wallBase = Color(0xFF234D3E),
+        wallHighlight = Color(0xFFEBF5FF),
+        wallShadow = Color(0xFF0E211C),
+        crackedBase = Color(0xFFC43B3B),
+        crackedSeam = Color(0xFFFFD864),
+        accentMote = Color(0xFFFFF4D6),
+        iceBase = Color(0xFF6DD4EE),
+        windColor = Color(0xFFAEEFFF)
     )
 }
 
@@ -313,6 +333,32 @@ data class SnakeSkin(
                 headHighlight = Color(0xFFF4F0E4),
                 pattern = ScalePattern.ADMIN_CROWN,
                 isDebugOnly = true
+            ),
+            SnakeSkin(
+                id = "santa_serpent",
+                titleRu = "Дед Мороз",
+                unlockHintRu = "Новогодний подарок!",
+                bodyPrimary = Color(0xFFD9363E),
+                bodySecondary = Color(0xFFFFF8EE),
+                bellyColor = Color(0xFFA31D24),
+                outlineColor = Color(0xFF470B0E),
+                eyeIris = Color(0xFF8BE8FF),
+                tongueColor = Color(0xFFFFD864),
+                headHighlight = Color(0xFFFF8F94),
+                pattern = ScalePattern.CANDY_STRIPE
+            ),
+            SnakeSkin(
+                id = "snow_frost",
+                titleRu = "Снегурочка",
+                unlockHintRu = "Новогодний подарок!",
+                bodyPrimary = Color(0xFF4BAEE3),
+                bodySecondary = Color(0xFFF2FAFF),
+                bellyColor = Color(0xFF266F9E),
+                outlineColor = Color(0xFF0B2C45),
+                eyeIris = Color(0xFFFFE27A),
+                tongueColor = Color(0xFFFF85A1),
+                headHighlight = Color(0xFFD6F4FF),
+                pattern = ScalePattern.HEX
             )
         )
 
@@ -393,6 +439,14 @@ data class TrailStyle(
                 primaryColor = Color(0xFFFF5E36),
                 secondaryColor = Color(0xFFFFC857),
                 shapeKind = TrailShape.DIAMOND
+            ),
+            TrailStyle(
+                id = "snowflakes",
+                titleRu = "Снежинки и конфетти",
+                unlockHintRu = "Новогодний подарок!",
+                primaryColor = Color(0xFFF0FAFF),
+                secondaryColor = Color(0xFFFF4D5A),
+                shapeKind = TrailShape.STAR
             )
         )
 

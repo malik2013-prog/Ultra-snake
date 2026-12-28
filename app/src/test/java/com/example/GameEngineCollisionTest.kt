@@ -288,4 +288,22 @@ class GameEngineCollisionTest {
         assertTrue(snap.score >= 300)
         assertTrue(events.contains(com.example.engine.GameEvent.Ouroboros))
     }
+
+    @Test
+    fun `eating new year gift awards score spawns fireworks and emits event`() {
+        val events = mutableListOf<com.example.engine.GameEvent>()
+        val engine = GameEngine(cols = 16, rows = 20, random = Random(14)) { events.add(it) }
+        engine.setupCustomStateForTest(
+            testMode = GameMode.NEW_YEAR,
+            testBody = listOf(Cell(5, 5), Cell(4, 5), Cell(3, 5)),
+            testDir = Direction.RIGHT,
+            testFoods = listOf(FoodItem(Cell(6, 5), FoodType.GIFT))
+        )
+        engine.forceStepForTest()
+        val snap = engine.currentSnapshot
+        assertFalse(snap.isGameOver)
+        assertTrue(snap.score >= 60)
+        assertTrue(events.contains(com.example.engine.GameEvent.EatGift))
+        assertTrue(snap.particles.any { it.kind == com.example.engine.ParticleKind.FIREWORK })
+    }
 }

@@ -18,11 +18,12 @@ data class PlayerSettings(
     val ambientMuted: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val showGhost: Boolean = true,
+    val festiveMode: Boolean = true,
     val swipeThresholdDp: Float = 26f,
     val fitMode: FitMode = FitMode.SAFE_PLAYFIELD,
     val selectedSkinId: String = SnakeSkin.ALL.first().id,
     val selectedTrailId: String = TrailStyle.ALL.first().id,
-    val selectedMode: GameMode = GameMode.CLASSIC
+    val selectedMode: GameMode = GameMode.NEW_YEAR
 )
 
 data class PlayerProgress(
@@ -37,8 +38,8 @@ data class PlayerProgress(
     val playedBoomerang: Boolean = false,
     val playedForge: Boolean = false,
     val foundOuroboros: Boolean = false,
-    val unlockedSkinIds: Set<String> = setOf("jade_royal"),
-    val unlockedTrailIds: Set<String> = setOf("dew")
+    val unlockedSkinIds: Set<String> = setOf("jade_royal", "santa_serpent", "snow_frost"),
+    val unlockedTrailIds: Set<String> = setOf("dew", "snowflakes")
 ) {
     fun bestFor(mode: GameMode): Int = bestScores[mode] ?: 0
 }
@@ -50,12 +51,13 @@ class GameRepository(context: Context) {
     fun loadSettings(): PlayerSettings {
         val fitModeName = prefs.getString(KEY_FIT_MODE, FitMode.SAFE_PLAYFIELD.name)
         val fitMode = FitMode.entries.firstOrNull { it.name == fitModeName } ?: FitMode.SAFE_PLAYFIELD
-        val modeId = prefs.getString(KEY_MODE, GameMode.CLASSIC.id) ?: GameMode.CLASSIC.id
+        val modeId = prefs.getString(KEY_MODE, GameMode.NEW_YEAR.id) ?: GameMode.NEW_YEAR.id
         return PlayerSettings(
             sfxMuted = prefs.getBoolean(KEY_SFX_MUTED, false),
             ambientMuted = prefs.getBoolean(KEY_AMBIENT_MUTED, false),
             hapticsEnabled = prefs.getBoolean(KEY_HAPTICS, true),
             showGhost = prefs.getBoolean(KEY_SHOW_GHOST, true),
+            festiveMode = prefs.getBoolean(KEY_FESTIVE_MODE, true),
             swipeThresholdDp = prefs.getFloat(KEY_SWIPE_DP, 26f).coerceIn(14f, 48f),
             fitMode = fitMode,
             selectedSkinId = prefs.getString(KEY_SKIN, "jade_royal")
@@ -71,6 +73,7 @@ class GameRepository(context: Context) {
             .putBoolean(KEY_AMBIENT_MUTED, settings.ambientMuted)
             .putBoolean(KEY_HAPTICS, settings.hapticsEnabled)
             .putBoolean(KEY_SHOW_GHOST, settings.showGhost)
+            .putBoolean(KEY_FESTIVE_MODE, settings.festiveMode)
             .putFloat(KEY_SWIPE_DP, settings.swipeThresholdDp)
             .putString(KEY_FIT_MODE, settings.fitMode.name)
             .putString(KEY_SKIN, settings.selectedSkinId)
@@ -83,16 +86,23 @@ class GameRepository(context: Context) {
         val bests = GameMode.entries.associateWith { mode ->
             prefs.getInt("best_${mode.id}", 0)
         }
-        val unlockedSkins = prefs.getStringSet(KEY_UNLOCKED_SKINS, setOf("jade_royal"))
+        val unlockedSkins = prefs.getStringSet(KEY_UNLOCKED_SKINS, setOf("jade_royal", "santa_serpent", "snow_frost"))
             ?.toMutableSet()?.apply {
                 add("jade_royal")
+                add("santa_serpent")
+                add("snow_frost")
                 if (BuildConfig.DEBUG) add("admin_debug_architect") else remove("admin_debug_architect")
             } ?: buildSet {
                 add("jade_royal")
+                add("santa_serpent")
+                add("snow_frost")
                 if (BuildConfig.DEBUG) add("admin_debug_architect")
             }
-        val unlockedTrails = prefs.getStringSet(KEY_UNLOCKED_TRAILS, setOf("dew"))
-            ?.toMutableSet()?.apply { add("dew") } ?: setOf("dew")
+        val unlockedTrails = prefs.getStringSet(KEY_UNLOCKED_TRAILS, setOf("dew", "snowflakes"))
+            ?.toMutableSet()?.apply {
+                add("dew")
+                add("snowflakes")
+            } ?: setOf("dew", "snowflakes")
 
         return PlayerProgress(
             bestScores = bests,
@@ -250,6 +260,7 @@ class GameRepository(context: Context) {
         private const val KEY_AMBIENT_MUTED = "ambient_muted"
         private const val KEY_HAPTICS = "haptics"
         private const val KEY_SHOW_GHOST = "show_ghost"
+        private const val KEY_FESTIVE_MODE = "festive_mode"
         private const val KEY_SWIPE_DP = "swipe_dp"
         private const val KEY_FIT_MODE = "fit_mode"
         private const val KEY_SKIN = "skin_id"

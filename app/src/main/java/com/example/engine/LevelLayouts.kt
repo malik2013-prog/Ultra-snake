@@ -30,6 +30,7 @@ object LevelLayouts {
             GameMode.NIGHT_HUNT -> buildNightHunt(cols, rows, spawn, safeZone)
             GameMode.CITADEL_ARENA -> buildCitadelArena(cols, rows, spawn, safeZone)
             GameMode.WAVE_RUSH -> buildWaveRush(cols, rows, spawn, safeZone)
+            GameMode.NEW_YEAR -> buildNewYear(cols, rows, spawn, safeZone)
         }
     }
 
@@ -330,6 +331,76 @@ object LevelLayouts {
             portals = listOf(PortalPair(Cell(cols / 2, 2), Cell(cols / 2, rows - 3))),
             windLanes = emptyList(),
             patrolOrbs = listOf(orb),
+            spawnBody = spawn, spawnDir = Direction.RIGHT
+        )
+    }
+
+    private fun buildNewYear(
+        cols: Int,
+        rows: Int,
+        spawn: List<Cell>,
+        safeZone: Set<Cell>
+    ): LevelData {
+        val cx = cols / 2
+        val cy = rows / 2
+        // Stylized festive pine-tree silhouette ornaments in top & bottom courtyard (safe distance from spawn)
+        val solid = buildSet {
+            add(Cell(2, 2)); add(Cell(cols - 3, 2))
+            add(Cell(2, rows - 3)); add(Cell(cols - 3, rows - 3))
+            if (cy - 6 >= 2) {
+                add(Cell(cx, cy - 6))
+                add(Cell(cx - 1, cy - 5)); add(Cell(cx + 1, cy - 5))
+            }
+            if (cy + 6 <= rows - 3) {
+                add(Cell(cx - 1, cy + 6)); add(Cell(cx + 1, cy + 6))
+            }
+        }.filterNot { it in safeZone }.toSet()
+
+        // Breakable gift-box walls
+        val cracked = buildSet {
+            add(Cell(3, 5)); add(Cell(cols - 4, 5))
+            add(Cell(3, rows - 6)); add(Cell(cols - 4, rows - 6))
+            if (cy - 5 >= 2) add(Cell(cx, cy - 5))
+            if (cy + 6 <= rows - 3) add(Cell(cx, cy + 6))
+        }.filterNot { it in safeZone || it in solid }.toSet()
+
+        // Sparkling ice skating rink frame around the center
+        val ice = buildSet {
+            val left = 2; val right = cols - 3
+            val top = (cy - 4).coerceAtLeast(3)
+            val bot = (cy + 4).coerceAtMost(rows - 4)
+            for (x in left..right) {
+                add(Cell(x, top))
+                add(Cell(x, bot))
+            }
+            for (y in (top + 1) until bot) {
+                add(Cell(left, y))
+                add(Cell(right, y))
+            }
+        }.filterNot { it in solid }.toSet()
+
+        val portals = listOf(
+            PortalPair(Cell(1, cy), Cell(cols - 2, cy)),
+            PortalPair(Cell(cx, 1), Cell(cx, rows - 2))
+        ).filter { it.a !in solid && it.b !in solid }
+
+        val windTop = buildSet {
+            val wy = 2
+            for (x in 4 until cols - 4) add(Cell(x, wy))
+        }
+        val windBot = buildSet {
+            val wy = rows - 3
+            for (x in 4 until cols - 4) add(Cell(x, wy))
+        }
+
+        return LevelData(
+            cols = cols, rows = rows, biome = BiomeId.WINTER_EVE,
+            solidWalls = solid, crackedWalls = cracked, iceCells = ice,
+            portals = portals,
+            windLanes = listOf(
+                WindLane(windTop, Direction.RIGHT),
+                WindLane(windBot, Direction.LEFT)
+            ),
             spawnBody = spawn, spawnDir = Direction.RIGHT
         )
     }

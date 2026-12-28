@@ -221,6 +221,7 @@ fun GameScreen(viewModel: GameViewModel) {
             gestureVisual = gestureVisual.copy(dashEnergy = uiState.snapshot.dashEnergy),
             showGhost = uiState.settings.showGhost,
             rivalPlayers = if (uiState.isMultiplayerMatch) mpRivals else emptyList(),
+            festiveMode = uiState.settings.festiveMode,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(uiState.phase, swipeThresholdPx, pauseEdgeZonePx) {
@@ -344,7 +345,9 @@ fun GameScreen(viewModel: GameViewModel) {
                     onOpenSettings = { viewModel.setSettingsSheetOpen(true) },
                     onToggleMute = viewModel::toggleMuteAll,
                     onOpenMultiplayer = { showMultiplayer = true },
-                    onOuroborosEasterEgg = viewModel::onTitleOuroborosTriggered
+                    onOuroborosEasterEgg = viewModel::onTitleOuroborosTriggered,
+                    festiveMode = uiState.settings.festiveMode,
+                    onFirework = viewModel::onTitleFireworkTriggered
                 )
             }
             ScreenPhase.PLAYING -> {
@@ -606,6 +609,7 @@ fun GameScreen(viewModel: GameViewModel) {
                 progress = uiState.progress,
                 selectedSkinId = uiState.settings.selectedSkinId,
                 selectedTrailId = uiState.settings.selectedTrailId,
+                festiveMode = uiState.settings.festiveMode,
                 onSelectSkin = viewModel::selectSkin,
                 onSelectTrail = viewModel::selectTrail,
                 onDismiss = { viewModel.setSkinsSheetOpen(false) }
@@ -620,6 +624,7 @@ fun GameScreen(viewModel: GameViewModel) {
                 onToggleAmbient = viewModel::toggleAmbient,
                 onToggleHaptics = viewModel::toggleHaptics,
                 onToggleGhost = viewModel::toggleGhost,
+                onToggleFestive = viewModel::toggleFestiveMode,
                 onDismiss = { viewModel.setSettingsSheetOpen(false) }
             )
         }

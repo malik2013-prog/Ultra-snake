@@ -15,10 +15,16 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
+enum class MusicScene {
+    MENU,
+    GAME
+}
+
 /**
  * Self-contained procedural PCM audio synthesizer built on Android AudioTrack.
  * Generates organic wood/stone ticks, pentatonic combo plucks, crystalline chimes,
- * wall-shatter noise bursts, portal whooshes, impact thuds, and a gentle ambient bed.
+ * wall-shatter noise bursts, portal whooshes, impact thuds, festive sleigh-bell SFX,
+ * and a dual-scene looping New Year background music soundtrack (Menu & Gameplay).
  */
 class ProceduralAudioEngine {
     private val sampleRate = 22050
@@ -33,6 +39,12 @@ class ProceduralAudioEngine {
             field = value
             if (value) stopAmbient()
         }
+
+    @Volatile
+    var musicScene: MusicScene = MusicScene.MENU
+
+    @Volatile
+    var feverMusicBoost: Boolean = false
 
     private var ambientJob: Job? = null
     private var ambientTrack: AudioTrack? = null
@@ -59,6 +71,8 @@ class ProceduralAudioEngine {
     private val bufFrenzy: ShortArray by lazy { synthFrenzyFanfare() }
     private val bufOrbSmash: ShortArray by lazy { synthOrbSmash() }
     private val bufOuroboros: ShortArray by lazy { synthOuroborosChime() }
+    private val bufGift: ShortArray by lazy { synthGiftChime() }
+    private val bufFirework: ShortArray by lazy { synthFireworkPop() }
 
     fun playTurn() = playPcm(bufTurn, volume = 0.28f)
     fun playEatGold() = playPcm(bufGold, volume = 0.55f)
@@ -73,6 +87,8 @@ class ProceduralAudioEngine {
     fun playEatFrenzy() = playPcm(bufFrenzy, volume = 0.6f)
     fun playOrbSmash() = playPcm(bufOrbSmash, volume = 0.68f)
     fun playOuroboros() = playPcm(bufOuroboros, volume = 0.66f)
+    fun playGiftChime() = playPcm(bufGift, volume = 0.64f)
+    fun playFirework() = playPcm(bufFirework, volume = 0.62f)
     fun playWallBreak() = playPcm(bufWallBreak, volume = 0.62f)
     fun playPortal() = playPcm(bufPortal, volume = 0.5f)
     fun playDash() = playPcm(bufDash, volume = 0.45f)
@@ -126,21 +142,138 @@ class ProceduralAudioEngine {
 
             ambientTrack = track
             val chunk = ShortArray(chunkSamples)
-            var t = 0.0
             val dt = 1.0 / sampleRate
+            var stepTime = 0.0
+            var stepIdx = 0
+            var lastScene = musicScene
+            var bellNoiseState = 1337L
+
+            // Cozy Menu Winter Music-Box (32 eighth-note steps, C major / Am / F / G festive sparkle)
+            val menuMelodyMidi = intArrayOf(
+                76, 0, 79, 84, 83, 0, 79, 0,
+                76, 0, 74, 72, 74, 0, 0, 0,
+                77, 0, 81, 84, 81, 0, 79, 0,
+                76, 0, 74, 76, 72, 0, 0, 0
+            )
+            val menuBassMidi = intArrayOf(
+                48, 55, 60, 55, 57, 52, 60, 52,
+                53, 57, 60, 57, 55, 59, 62, 59,
+                53, 57, 60, 57, 48, 55, 60, 55,
+                55, 59, 62, 59, 48, 55, 60, 55
+            )
+
+            // Upbeat In-Game New Year Arcade Melody (32 eighth-note steps, joyful jingle bounce!)
+            val gameMelodyMidi = intArrayOf(
+                76, 76, 76, 0, 76, 76, 76, 0,
+                76, 79, 72, 74, 76, 0, 0, 0,
+                77, 77, 77, 77, 77, 76, 76, 76,
+                79, 79, 77, 74, 72, 0, 79, 0
+            )
+            val gameHarmonyMidi = intArrayOf(
+                72, 0, 72, 0, 72, 0, 72, 0,
+                72, 74, 67, 71, 72, 0, 76, 0,
+                72, 0, 72, 0, 72, 72, 72, 72,
+                74, 74, 71, 67, 67, 0, 74, 0
+            )
+            val gameBassMidi = intArrayOf(
+                48, 0, 55, 0, 48, 0, 55, 0,
+                48, 0, 55, 0, 48, 0, 52, 0,
+                53, 0, 60, 0, 48, 0, 55, 0,
+                55, 0, 50, 55, 48, 0, 55, 59
+            )
+
             try {
-                track.setVolume(0.11f)
+                track.setVolume(0.24f)
                 track.play()
+                var currentMelFreq = 0.0
+                var currentHarmFreq = 0.0
+                var currentBassFreq = 0.0
+                var melPhase = 0.0
+                var harmPhase = 0.0
+                var bassPhase = 0.0
+                var sparklePhase = 0.0
+
                 while (isActive && !ambientMuted) {
+                    val scene = musicScene
+                    if (scene != lastScene) {
+                        lastScene = scene
+                        stepIdx = 0
+                        stepTime = 0.0
+                    }
+
+                    val isGame = scene == MusicScene.GAME
+                    val stepDur = when {
+                        isGame && feverMusicBoost -> 0.195
+                        isGame -> 0.22
+                        else -> 0.28
+                    }
+
                     for (i in 0 until chunkSamples) {
-                        val lfo = 0.65 + 0.35 * sin(2.0 * PI * 0.08 * t)
-                        val drone = sin(2.0 * PI * 110.0 * t) * 0.35 + // A2
-                            sin(2.0 * PI * 164.81 * t) * 0.25 + // E3
-                            sin(2.0 * PI * 220.5 * t) * 0.16 * lfo // Soft detuned A3
-                        val breath = sin(2.0 * PI * 329.63 * t) * 0.08 *
-                            (0.5 + 0.5 * sin(2.0 * PI * 0.045 * t + 1.1))
-                        chunk[i] = ((drone + breath) * 7000.0).toInt().coerceIn(-32767, 32767).toShort()
-                        t += dt
+                        if (stepTime == 0.0) {
+                            val idx = stepIdx % 32
+                            val melMidi = if (isGame) gameMelodyMidi[idx] else menuMelodyMidi[idx]
+                            val harmMidi = if (isGame) gameHarmonyMidi[idx] else 0
+                            val bassMidi = if (isGame) gameBassMidi[idx] else menuBassMidi[idx]
+                            if (melMidi > 0) {
+                                currentMelFreq = midiToFreq(melMidi + if (isGame && feverMusicBoost) 12 else 0)
+                                melPhase = 0.0
+                                sparklePhase = 0.0
+                            }
+                            if (harmMidi > 0) {
+                                currentHarmFreq = midiToFreq(harmMidi)
+                                harmPhase = 0.0
+                            }
+                            if (bassMidi > 0) {
+                                currentBassFreq = midiToFreq(bassMidi)
+                                bassPhase = 0.0
+                            }
+                        }
+
+                        val activeMel = if (isGame) gameMelodyMidi[stepIdx % 32] else menuMelodyMidi[stepIdx % 32]
+                        val melEnv = if (activeMel > 0) {
+                            val attack = (stepTime / 0.008).coerceAtMost(1.0)
+                            attack * exp(-stepTime * if (isGame) 8.5 else 5.2)
+                        } else {
+                            exp(-stepTime * 14.0) * 0.2
+                        }
+
+                        val melWave = if (currentMelFreq > 0.0) {
+                            melPhase += 2.0 * PI * currentMelFreq * dt
+                            sparklePhase += 2.0 * PI * (currentMelFreq * 2.0) * dt
+                            sin(melPhase) * 0.72 +
+                                sin(sparklePhase) * 0.22 * exp(-stepTime * 11.0) +
+                                sin(melPhase * 3.0) * 0.06 * exp(-stepTime * 18.0)
+                        } else 0.0
+
+                        val harmWave = if (isGame && currentHarmFreq > 0.0) {
+                            harmPhase += 2.0 * PI * currentHarmFreq * dt
+                            sin(harmPhase) * exp(-stepTime * 9.0) * 0.22
+                        } else 0.0
+
+                        val bassWave = if (currentBassFreq > 0.0) {
+                            bassPhase += 2.0 * PI * currentBassFreq * dt
+                            val bEnv = (stepTime / 0.01).coerceAtMost(1.0) * exp(-stepTime * if (isGame) 7.5 else 4.2)
+                            (sin(bassPhase) * 0.8 + sin(bassPhase * 2.0) * 0.2) * bEnv * if (isGame) 0.42 else 0.30
+                        } else 0.0
+
+                        val isBellBeat = if (isGame) (stepIdx % 2 == 1) else (stepIdx % 4 == 2)
+                        val bellWave = if (isBellBeat && stepTime < 0.095) {
+                            bellNoiseState = bellNoiseState * 1103515245L + 12345L
+                            val n = (((bellNoiseState shr 16) and 0x7FFF).toDouble() / 16384.0) - 1.0
+                            val ring = sin(2.0 * PI * 4186.0 * stepTime) * 0.45 +
+                                sin(2.0 * PI * 5274.0 * stepTime) * 0.35 +
+                                n * 0.25
+                            ring * exp(-stepTime * 34.0) * if (isGame) 0.16 else 0.09
+                        } else 0.0
+
+                        val sample = (melWave * melEnv * 0.56 + harmWave + bassWave + bellWave)
+                        chunk[i] = (sample * 15500.0).toInt().coerceIn(-32767, 32767).toShort()
+
+                        stepTime += dt
+                        if (stepTime >= stepDur) {
+                            stepTime = 0.0
+                            stepIdx = (stepIdx + 1) % 32
+                        }
                     }
                     track.write(chunk, 0, chunk.size)
                 }
@@ -155,6 +288,8 @@ class ProceduralAudioEngine {
             }
         }
     }
+
+    private fun midiToFreq(midi: Int): Double = 440.0 * Math.pow(2.0, (midi - 69) / 12.0)
 
     fun stopAmbient() {
         ambientJob?.cancel()
@@ -533,6 +668,45 @@ class ProceduralAudioEngine {
                 sum += sin(2.0 * PI * tones[k] * wobble * t) * (0.24 - k * 0.02)
             }
             out[i] = (sum * swell * 26000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthGiftChime(): ShortArray {
+        val n = (sampleRate * 0.55).toInt()
+        val out = ShortArray(n)
+        // Festive sleigh-bell chord cascade (C6 -> E6 -> G6 -> B6 -> C7)
+        val freqs = doubleArrayOf(1046.5, 1318.5, 1568.0, 1975.5, 2093.0)
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            var sum = 0.0
+            for (k in freqs.indices) {
+                val start = k * 0.048
+                if (t >= start) {
+                    val lt = t - start
+                    sum += sin(2.0 * PI * freqs[k] * lt) * exp(-lt * 7.5) * 0.28 +
+                        sin(2.0 * PI * freqs[k] * 2.0 * lt) * exp(-lt * 16.0) * 0.08
+                }
+            }
+            out[i] = (sum * 24000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    private fun synthFireworkPop(): ShortArray {
+        val n = (sampleRate * 0.45).toInt()
+        val out = ShortArray(n)
+        val rng = Random(2027)
+        var lp = 0.0
+        for (i in 0 until n) {
+            val t = i.toDouble() / sampleRate
+            val env = exp(-t * 9.0)
+            val white = rng.nextDouble() * 2.0 - 1.0
+            lp = lp * 0.62 + white * 0.38
+            val thump = sin(2.0 * PI * (135.0 * exp(-t * 10.0)) * t) * 0.45
+            val crackle = if (t > 0.05 && rng.nextFloat() < 0.06f) white * 0.55 else 0.0
+            val sparkle = sin(2.0 * PI * 1760.0 * t) * exp(-t * 12.0) * 0.14
+            out[i] = ((lp * 0.55 + thump + crackle + sparkle) * env * 25000.0).toInt().coerceIn(-32767, 32767).toShort()
         }
         return out
     }

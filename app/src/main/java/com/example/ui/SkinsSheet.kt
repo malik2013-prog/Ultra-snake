@@ -58,6 +58,7 @@ fun SkinsSheet(
     progress: PlayerProgress,
     selectedSkinId: String,
     selectedTrailId: String,
+    festiveMode: Boolean = true,
     onSelectSkin: (String) -> Unit,
     onSelectTrail: (String) -> Unit,
     onDismiss: () -> Unit
@@ -126,6 +127,7 @@ fun SkinsSheet(
                             skin = skin,
                             unlocked = unlocked,
                             selected = selected,
+                            festiveMode = festiveMode,
                             onClick = { if (unlocked) onSelectSkin(skin.id) }
                         )
                     }
@@ -160,6 +162,7 @@ private fun SkinRowCard(
     skin: SnakeSkin,
     unlocked: Boolean,
     selected: Boolean,
+    festiveMode: Boolean,
     onClick: () -> Unit
 ) {
     Surface(
@@ -219,6 +222,24 @@ private fun SkinRowCard(
                 drawCircle(skin.bodyPrimary.copy(alpha = alpha), 11f, Offset(hx, cy))
                 drawCircle(skin.eyeIris.copy(alpha = alpha), 3.1f, Offset(hx + 3f, cy - 4.5f))
                 drawCircle(skin.eyeIris.copy(alpha = alpha), 3.1f, Offset(hx + 3f, cy + 4.5f))
+                if (festiveMode) {
+                    val brimY = cy - 9.5f
+                    val hat = Path().apply {
+                        moveTo(hx - 10f, brimY)
+                        quadraticTo(hx - 5f, brimY - 12f, hx + 6f, brimY - 6f)
+                        lineTo(hx + 9f, brimY)
+                        close()
+                    }
+                    drawPath(hat, Color(0xFFD92B38).copy(alpha = alpha))
+                    drawLine(
+                        color = Color.White.copy(alpha = alpha),
+                        start = Offset(hx - 10f, brimY),
+                        end = Offset(hx + 9f, brimY),
+                        strokeWidth = 4.5f,
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(Color.White.copy(alpha = alpha), 3.4f, Offset(hx + 7f, brimY - 6f))
+                }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
