@@ -95,18 +95,24 @@ import com.example.ui.theme.TerracottaCoral
 @Composable
 fun MultiplayerAuthScreen(
     onAuthSuccess: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isFirebaseAvailable: Boolean = true,
+    unavailableMessage: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     var isLoading by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(unavailableMessage) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isFirebaseAvailable, credentialManager) {
+        val cm = credentialManager ?: return@LaunchedEffect
+        if (!isFirebaseAvailable) return@LaunchedEffect
         attemptAutoSignIn(
             context = context,
-            credentialManager = credentialManager,
+            credentialManager = cm,
             onAuthSuccess = onAuthSuccess,
             onUnauthenticated = {},
             scope = scope
@@ -173,11 +179,17 @@ fun MultiplayerAuthScreen(
                 Spacer(modifier = Modifier.height(20.dp))
                 Button(
                     onClick = {
+                        val cm = credentialManager
+                        if (!isFirebaseAvailable || cm == null) {
+                            errorMsg = unavailableMessage
+                                ?: "Онлайн-мультиплеер недоступен на этом устройстве."
+                            return@Button
+                        }
                         isLoading = true
                         errorMsg = null
                         onGoogleSignInClicked(
                             context = context,
-                            credentialManager = credentialManager,
+                            credentialManager = cm,
                             onAuthSuccess = {
                                 isLoading = false
                                 onAuthSuccess()
@@ -192,7 +204,7 @@ fun MultiplayerAuthScreen(
                             }
                         )
                     },
-                    enabled = !isLoading,
+                    enabled = !isLoading && isFirebaseAvailable && credentialManager != null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)

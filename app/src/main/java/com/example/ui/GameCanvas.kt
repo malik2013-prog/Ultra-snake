@@ -99,6 +99,7 @@ fun GameCanvas(
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         val t = snapshot.timeElapsedSec
         val biome = snapshot.biome
 
@@ -107,7 +108,7 @@ fun GameCanvas(
             brush = Brush.radialGradient(
                 colors = listOf(biome.bleedInner, biome.bleedOuter),
                 center = Offset(viewport.playfieldRect.centerX, viewport.playfieldRect.centerY),
-                radius = size.maxDimension * 0.78f
+                radius = (size.maxDimension * 0.78f).coerceAtLeast(1f)
             ),
             size = size
         )
@@ -264,7 +265,7 @@ fun GameCanvas(
                 brush = Brush.radialGradient(
                     colors = listOf(Color.Transparent, Color(0xFFECB43D).copy(alpha = pulse)),
                     center = Offset(size.width * 0.5f, size.height * 0.5f),
-                    radius = size.maxDimension * 0.65f
+                    radius = (size.maxDimension * 0.65f).coerceAtLeast(1f)
                 ),
                 size = size
             )
@@ -274,7 +275,7 @@ fun GameCanvas(
                 brush = Brush.radialGradient(
                     colors = listOf(Color.Transparent, Color(0xFF56C8DE).copy(alpha = pulse)),
                     center = Offset(size.width * 0.5f, size.height * 0.5f),
-                    radius = size.maxDimension * 0.64f
+                    radius = (size.maxDimension * 0.64f).coerceAtLeast(1f)
                 ),
                 size = size
             )
@@ -1247,7 +1248,7 @@ private fun DrawScope.drawLavaVents(snapshot: GameSnapshot, viewport: ViewportSp
                     brush = Brush.radialGradient(
                         colors = listOf(Color(0xFFFFF2B0), Color(0xFFFF7A33), Color(0xFFB3250B)),
                         center = center,
-                        radius = tile * 0.48f
+                        radius = (tile * 0.48f).coerceAtLeast(1f)
                     ),
                     radius = tile * (0.46f + 0.05f * sin(t * 18f)),
                     center = center
@@ -1374,7 +1375,7 @@ private fun DrawScope.drawLanternOverlay(snapshot: GameSnapshot, viewport: Viewp
     val hy = if (abs(dy) > 2) head.y.toFloat() else prv.y + dy * p
     val sc = viewport.worldToScreen(hx + 0.5f, hy + 0.5f)
     val flicker = 1f + sin(t * 7.2f) * 0.04f
-    val radius = viewport.tileSizePx * 5.8f * flicker
+    val radius = (viewport.tileSizePx * 5.8f * flicker).coerceAtLeast(1f)
 
     drawRect(
         brush = Brush.radialGradient(

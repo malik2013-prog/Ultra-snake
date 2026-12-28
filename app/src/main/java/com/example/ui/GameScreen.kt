@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -45,6 +44,7 @@ import com.example.assets.TrailStyle
 import com.example.engine.Direction
 import com.example.engine.GameMode
 import com.example.firebase.authStateFlow
+import com.example.firebase.safeFirebaseAuth
 import com.example.firebase.signOutGoogle
 import com.example.multiplayer.MultiplayerPlayer
 import com.example.multiplayer.MultiplayerRepository
@@ -52,10 +52,10 @@ import com.example.multiplayer.MultiplayerViewModel
 import com.example.multiplayer.RoomStatus
 import com.example.viewport.InsetsPx
 import com.example.viewport.ViewportFitter
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -72,11 +72,11 @@ fun GameScreen(viewModel: GameViewModel) {
     val scope = rememberCoroutineScope()
 
     val assetPack = remember(context) { AssetPack(context.applicationContext) }
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    // Reactive Firebase Auth state — multiplayer is strictly gated behind Google Sign-In
-    val authFlow = remember { Firebase.auth.authStateFlow() }
-    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    // Safe Firebase Auth lookup — never crashes single-player launch if FirebaseApp is missing/uninitialized
+    val firebaseAuth = remember(context) { safeFirebaseAuth(context.applicationContext) }
+    val authFlow = remember(firebaseAuth) { firebaseAuth?.authStateFlow() ?: flowOf<FirebaseUser?>(null) }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
 
     var showMultiplayer by remember { mutableStateOf(false) }
     var mpRivals by remember { mutableStateOf<List<MultiplayerPlayer>>(emptyList()) }
@@ -157,6 +157,7 @@ fun GameScreen(viewModel: GameViewModel) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenW = constraints.maxWidth.toFloat()
         val screenH = constraints.maxHeight.toFloat()
+        if (screenW <= 0f || screenH <= 0f) return@BoxWithConstraints
 
         val insetsPx = InsetsPx(
             left = maxOf(
@@ -386,17 +387,38 @@ fun GameScreen(viewModel: GameViewModel) {
         // Auth-gated Firebase Google-account Multiplayer overlay & live match sync
         if (showMultiplayer || uiState.isMultiplayerMatch) {
             val signedInUser = currentUser
-            if (signedInUser == null) {
-                LaunchedEffect(Unit) {
+            val firestoreDb = remember(firebaseAuth) {
+                if (firebaseAuth == null) null
+                else runCatching {
+                    FirebaseFirestore.getInstance(
+                        context.applicationContext.getString(R.string.firestore_database_id)
+                    )
+                }.getOrNull()
+            }
+            val credentialManager = remember(context) {
+                runCatching { CredentialManager.create(context) }.getOrNull()
+            }
+
+            if (firebaseAuth == null || firestoreDb == null || signedInUser == null) {
+                LaunchedEffect(firebaseAuth, firestoreDb, signedInUser) {
                     mpRivals = emptyList()
                     if (uiState.isMultiplayerMatch) {
                         viewModel.returnToTitle()
                     }
                 }
                 if (showMultiplayer) {
+                    val unavailableMsg = when {
+                        firebaseAuth == null ->
+                            "Онлайн-мультиплеер недоступен: Firebase не инициализирован в этой сборке."
+                        firestoreDb == null ->
+                            "Онлайн-мультиплеер недоступен: не удалось подключиться к базе Firestore."
+                        else -> null
+                    }
                     MultiplayerAuthScreen(
                         onAuthSuccess = {},
-                        onDismiss = { showMultiplayer = false }
+                        onDismiss = { showMultiplayer = false },
+                        isFirebaseAvailable = firebaseAuth != null && firestoreDb != null,
+                        unavailableMessage = unavailableMsg
                     )
                 }
             } else {
@@ -407,12 +429,8 @@ fun GameScreen(viewModel: GameViewModel) {
                         key = uid,
                         factory = viewModelFactory {
                             initializer {
-                                val app = checkNotNull(this[APPLICATION_KEY])
-                                val db = FirebaseFirestore.getInstance(
-                                    app.getString(R.string.firestore_database_id)
-                                )
                                 MultiplayerViewModel(
-                                    repository = MultiplayerRepository(db),
+                                    repository = MultiplayerRepository(firestoreDb, firebaseAuth),
                                     currentUserId = uid,
                                     initialDisplayName = displayName
                                 )
@@ -546,7 +564,7 @@ fun GameScreen(viewModel: GameViewModel) {
                             onSignOut = {
                                 mpVm.leaveRoomView()
                                 mpRivals = emptyList()
-                                signOutGoogle(credentialManager, scope) {
+                                signOutGoogle(credentialManager, scope, firebaseAuth) {
                                     if (uiState.isMultiplayerMatch) viewModel.returnToTitle()
                                 }
                             },
